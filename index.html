@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Passport Photo Maker (3.5x4.5cm, Max 50KB)</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 500px;
+      margin: 0 auto;
+      padding: 16px;
+      background: #f4f6f8;
+      color: #222;
+      text-align: center;
+    }
+    .card {
+      background: #fff;
+      padding: 18px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    h2 { margin-top: 0; font-size: 1.25rem; }
+    .sub { font-size: 0.85rem; color: #555; margin-bottom: 16px; }
+    .btn-group { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 12px 0; }
+    button, .file-btn {
+      background: #0d6efd;
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: inline-block;
+    }
+    button.secondary { background: #198754; }
+    button.dark { background: #333; }
+    button:disabled { background: #aaa; cursor: not-allowed; }
+    input[type="file"] { display: none; }
+    .crop-container {
+      max-height: 360px;
+      margin: 14px 0;
+      display: none;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    #imagePreview { max-width: 100%; display: block; }
+    #resultSection { display: none; margin-top: 16px; border-top: 1px solid #eee; padding-top: 14px; }
+    #finalImg {
+      width: 165px;
+      height: 212px;
+      border: 2px solid #ccc;
+      border-radius: 4px;
+      object-fit: contain;
+    }
+    .info { font-size: 0.88rem; color: #198754; font-weight: 600; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Passport Photo Maker</h2>
+    <div class="sub">413×531 px (3.5×4.5 cm) • 300 DPI • JPEG &lt; 50 KB</div>
+
+    <div class="btn-group">
+      <label class="file-btn">
+        📷 Camera
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" />
+      </label>
+      <label class="file-btn" style="background:#6c757d;">
+        🖼️ Gallery / File
+        <input type="file" id="fileInput" accept="image/*" />
+      </label>
+    </div>
+
+    <div class="crop-container" id="cropContainer">
+      <img id="imagePreview" alt="Preview" />
+    </div>
+
+    <div id="cropControls" style="display:none;">
+      <button id="cropBtn">✂️ Crop & Compress (&lt; 50 KB)</button>
+    </div>
+
+    <div id="resultSection">
+      <img id="finalImg" alt="Final Passport Photo" />
+      <div class="info" id="fileInfo"></div>
+      <div class="btn-group">
+        <button id="shareBtn" class="secondary">📤 Share (WhatsApp / Mail)</button>
+        <button id="downloadBtn" class="dark">⬇️ Download JPEG</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+  <script>
+    const TARGET_W = 413;
+    const TARGET_H = 531;
+    const MAX_BYTES = 49 * 1024; // 49 KB safe limit (under 50 KB)
+
+    let cropper = null;
+    let finalBlob = null;
+    let finalFile = null;
+
+    const cameraInput = document.getElementById('cameraInput');
+    const fileInput = document.getElementById('fileInput');
+    const imagePreview = document.getElementById('imagePreview');
+    const cropContainer = document.getElementById('cropContainer');
+    const cropControls = document.getElementById('cropControls');
+    const resultSection = document.getElementById('resultSection');
+    const finalImg = document.getElementById('finalImg');
+    const fileInfo = document.getElementById('fileInfo');
+
+    function handleFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        imagePreview.src = event.target.result;
+        cropContainer.style.display = 'block';
+        cropControls.style.display = 'block';
+        resultSection.style.display = 'none';
+
+        if (cropper) cropper.destroy();
+        cropper = new Cropper(imagePreview, {
+          aspectRatio: 413 / 531,
+          viewMode: 1,
+          autoCropArea: 0.85,
+          responsive: true,
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    cameraInput.addEventListener('change', handleFileSelect);
+    fileInput.addEventListener('change', handleFileSelect);
+
+    // JPEG JFIF header-il 300 DPI set cheyyanulla function
+    async function setJpegDpi(blob, dpi = 300) {
+      const buffer = await blob.arrayBuffer();
+      const view = new Uint8Array(buffer);
+      // JFIF APP0 marker check (FF E0 ... JFIF)
+      if (view[2] === 0xFF && view[3] === 0xE0 && view[6] === 0x4A && view[7] === 0x46) {
+        view[13] = 1; // units: pixels per inch
+        view[14] = (dpi >> 8) & 0xFF;
+        view[15] = dpi & 0xFF;
+        view[16] = (dpi >> 8) & 0xFF;
+        view[17] = dpi & 0xFF;
+      }
+      return new Blob([view], { type: 'image/jpeg' });
+    }
+
+    function canvasToBlob(canvas, quality) {
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    }
+
+    document.getElementById('cropBtn').addEventListener('click', async () => {
+      if (!cropper) return;
+
+      const canvas = cropper.getCroppedCanvas({
+        width: TARGET_W,
+        height: TARGET_H,
+        fillColor: '#ffffff',
+        imageSmoothingEnabled: true,
+        imageSmoothingQuality: 'high',
+      });
+
+      // 50 KB-kku thazhe aakunnath vare quality kurachu nokkukaa
+      let quality = 0.92;
+      let blob = await canvasToBlob(canvas, quality);
+
+      while (blob.size > MAX_BYTES && quality > 0.1) {
+        quality -= 0.05;
+        blob = await canvasToBlob(canvas, quality);
+      }
+
+      finalBlob = await setJpegDpi(blob, 300);
+      finalFile = new File([finalBlob], 'passport_photo.jpg', { type: 'image/jpeg' });
+
+      const sizeKB = (finalBlob.size / 1024).toFixed(1);
+      finalImg.src = URL.createObjectURL(finalBlob);
+      fileInfo.textContent = `Ready: 413×531 px | 300 DPI | ${sizeKB} KB`;
+      resultSection.style.display = 'block';
+    });
+
+    // Mobile Share (WhatsApp, Gmail, etc.)
+    document.getElementById('shareBtn').addEventListener('click', async () => {
+      if (!finalFile) return;
+
+      if (navigator.canShare && navigator.canShare({ files: [finalFile] })) {
+        try {
+          await navigator.share({
+            files: [finalFile],
+            title: 'Passport Photo',
+            text: 'Passport photo (413x531px, 300 DPI, <50KB)',
+          });
+        } catch (err) {
+          console.log('Share cancelled or failed:', err);
+        }
+      } else {
+        alert('Direct file share ee browser-il support alla. Download button click cheythu manual aayi share cheyyuka.');
+      }
+    });
+
+    // Download Fallback
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      if (!finalBlob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(finalBlob);
+      a.download = 'passport_photo.jpg';
+      a.click();
+    });
+  </script>
+</body>
+</html>
