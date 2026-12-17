@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 04:40 PM IST
+      Version: 2026-12-17 04:45 PM IST
     </div>
   </section>
 
@@ -415,7 +415,7 @@
       </button>
       <div class="text-center">
         <h3 id="cropModalTitle" class="font-extrabold text-sm">Adjust 4 Corners</h3>
-        <p class="text-[11px] text-slate-400">Drag circles to document edges</p>
+        <p class="text-[11px] text-slate-400">Tap any corner area or drag circles</p>
       </div>
       <div class="flex items-center gap-1.5">
         <button id="btnCropAuto" type="button"
@@ -445,23 +445,23 @@
 
         <!-- 4 Touch-Friendly Draggable Corner Handles (TL, TR, BR, BL) -->
         <div data-corner="0" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
-          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
-            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          <div class="w-7 h-7 rounded-full bg-emerald-500/95 border-[3px] border-white shadow-lg flex items-center justify-center text-[9px] font-extrabold text-white">
+            TL
           </div>
         </div>
         <div data-corner="1" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
-          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
-            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          <div class="w-7 h-7 rounded-full bg-emerald-500/95 border-[3px] border-white shadow-lg flex items-center justify-center text-[9px] font-extrabold text-white">
+            TR
           </div>
         </div>
         <div data-corner="2" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
-          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
-            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          <div class="w-7 h-7 rounded-full bg-emerald-500/95 border-[3px] border-white shadow-lg flex items-center justify-center text-[9px] font-extrabold text-white">
+            BR
           </div>
         </div>
         <div data-corner="3" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
-          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
-            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          <div class="w-7 h-7 rounded-full bg-emerald-500/95 border-[3px] border-white shadow-lg flex items-center justify-center text-[9px] font-extrabold text-white">
+            BL
           </div>
         </div>
       </div>
@@ -924,8 +924,8 @@
 
     /**
      * Pure-Code 100% Offline A4-Aware Multi-Stage Document 4-Corner Detector (Zero AI / Zero API)
-     * Prioritizes A4 paper proportions (1 : 1.414) and rejects background blobs drifting to the bottom edge.
-     * Returns normalized [tl, tr, br, bl] in 0..1 coordinates or null if no clear A4 paper is found.
+     * Uses rim-vs-paper adaptive segmentation + HSV paper mask + Canny edges + convex-hull
+     * extreme-corner extraction so all 4 visible corners of an A4 page lock cleanly inside the frame.
      */
     function detectDocumentCornersOffline(srcMat, targetDetectHeight = 640) {
       let resized = null, gray = null, smooth = null, rgbMat = null, hsvMat = null;
@@ -943,14 +943,34 @@
         gray = new cv.Mat();
         cv.cvtColor(resized, gray, cv.COLOR_RGBA2GRAY, 0);
 
-        // Median blur suppresses inner form text/grid lines while keeping crisp outer A4 paper edges
+        // Median blur erases inner text/tables while keeping sharp outer A4 paper edges
         smooth = new cv.Mat();
         cv.medianBlur(gray, smooth, 9);
 
         const imgArea = detectWidth * detectHeight;
         const A4_RATIO = 1.4142;
 
-        // Score a 4-point quad specifically for A4 documents
+        // Extract 4 exact corners from any convex hull (works even when a slight fold/shadow creates 5-8 vertices)
+        const extract4CornersFromHull = (hullMat) => {
+          let tl = null, tr = null, br = null, bl = null;
+          let minSum = Infinity, maxSum = -Infinity;
+          let minDiff = Infinity, maxDiff = -Infinity;
+
+          for (let k = 0; k < hullMat.rows; k++) {
+            const x = hullMat.data32S[k * 2];
+            const y = hullMat.data32S[k * 2 + 1];
+            const sum = x + y;
+            const diff = x - y;
+            if (sum < minSum) { minSum = sum; tl = { x, y }; }
+            if (sum > maxSum) { maxSum = sum; br = { x, y }; }
+            if (diff > maxDiff) { maxDiff = diff; tr = { x, y }; }
+            if (diff < minDiff) { minDiff = diff; bl = { x, y }; }
+          }
+          if (!tl || !tr || !br || !bl) return null;
+          return [tl, tr, br, bl];
+        };
+
+        // Score a 4-point quad specifically for visible A4 documents inside the Scan Area
         const scoreQuad = (pts) => {
           const ordered = orderCornerPoints(pts);
           const [tl, tr, br, bl] = ordered;
@@ -963,13 +983,13 @@
           const avgW = (topW + botW) / 2;
           const avgH = (leftH + rightH) / 2;
 
-          if (Math.min(topW, botW, leftH, rightH) < Math.min(detectWidth, detectHeight) * 0.22) {
+          if (Math.min(topW, botW, leftH, rightH) < Math.min(detectWidth, detectHeight) * 0.25) {
             return { score: 0, ordered };
           }
 
-          // Reject extreme trapezoid distortion (opposite sides differing by > 42%)
-          if (Math.max(topW, botW) / Math.min(topW, botW) > 1.42) return { score: 0, ordered };
-          if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.42) return { score: 0, ordered };
+          // Reject extreme trapezoid distortion (opposite sides differing by > 38%)
+          if (Math.max(topW, botW) / Math.min(topW, botW) > 1.38) return { score: 0, ordered };
+          if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.38) return { score: 0, ordered };
 
           // Compute polygon area via Shoelace formula
           const area = 0.5 * Math.abs(
@@ -977,12 +997,13 @@
             (tl.y * tr.x + tr.y * br.x + br.y * bl.x + bl.y * tl.x)
           );
           const areaRatio = area / imgArea;
-          if (areaRatio < 0.16 || areaRatio > 0.92) return { score: 0, ordered };
+          // Inside the A4 guide box, a properly framed A4 sheet fills 25% to 98% of the ROI
+          if (areaRatio < 0.22 || areaRatio > 0.985) return { score: 0, ordered };
 
-          // Check A4 aspect ratio (supports both portrait and landscape A4 with perspective tolerance)
+          // Check A4 aspect ratio (1 : 1.414) with perspective tolerance
           const aspect = Math.max(avgW, avgH) / Math.max(1, Math.min(avgW, avgH));
-          if (aspect < 1.12 || aspect > 1.82) return { score: 0, ordered };
-          const a4Match = Math.max(0.2, 1 - Math.abs(aspect - A4_RATIO) * 1.15);
+          if (aspect < 1.12 || aspect > 1.78) return { score: 0, ordered };
+          const a4Match = Math.max(0.25, 1 - Math.abs(aspect - A4_RATIO) * 1.1);
 
           // Check cosine of all 4 interior angles (ideal rectangle has cos = 0 -> 90 deg)
           const angleCos = (p0, p1, p2) => {
@@ -997,48 +1018,41 @@
             angleCos(tr, br, bl),
             angleCos(br, bl, tl)
           );
-          if (maxCos > 0.45) return { score: 0, ordered };
+          if (maxCos > 0.42) return { score: 0, ordered };
 
-          // Penalize corners glued to the very bottom/outer edge of the image (prevents drifting down into desk/keyboard)
-          let borderHits = 0;
-          const marginX = detectWidth * 0.015;
-          const marginY = detectHeight * 0.015;
+          // Reward quads where all 4 corners are clearly visible inside the image
+          let visibleCorners = 0;
+          const padX = detectWidth * 0.006;
+          const padY = detectHeight * 0.006;
           for (const p of ordered) {
-            if (p.x <= marginX || p.x >= detectWidth - marginX || p.y <= marginY || p.y >= detectHeight - marginY) {
-              borderHits++;
+            if (p.x > padX && p.x < detectWidth - padX && p.y > padY && p.y < detectHeight - padY) {
+              visibleCorners++;
             }
           }
-          const borderPenalty = borderHits >= 3 ? 0.45 : (borderHits === 2 ? 0.78 : 1.0);
+          const visibilityBonus = visibleCorners === 4 ? 1.15 : (visibleCorners >= 2 ? 0.92 : 0.65);
 
-          const rectangularity = 1 - maxCos * 0.8;
-          return { score: areaRatio * a4Match * rectangularity * borderPenalty, ordered };
+          const rectangularity = 1 - maxCos * 0.75;
+          return { score: areaRatio * a4Match * rectangularity * visibilityBonus, ordered };
         };
 
-        const extractBestFromBinary = (binaryMat, allowMinAreaRect = false) => {
+        const extractBestFromBinary = (binaryMat, useExtremeHullFallback = true) => {
           const contours = new cv.MatVector();
           const hierarchy = new cv.Mat();
           cv.findContours(binaryMat, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
           let bestResult = { score: 0, ordered: null };
-          let largestCnt = null;
-          let largestArea = 0;
 
           for (let i = 0; i < contours.size(); i++) {
             const cnt = contours.get(i);
             const area = cv.contourArea(cnt);
-            if (area > imgArea * 0.16 && area < imgArea * 0.92) {
-              if (area > largestArea) {
-                if (largestCnt) largestCnt.delete();
-                largestCnt = cnt.clone();
-                largestArea = area;
-              }
-
-              // Convex hull bridges shadows, sticky notes, or fingers slightly overlapping the A4 border
+            if (area > imgArea * 0.22 && area < imgArea * 0.985) {
               const hull = new cv.Mat();
               cv.convexHull(cnt, hull, false, true);
               const peri = cv.arcLength(hull, true);
 
-              for (const eps of [0.018, 0.028, 0.04, 0.055]) {
+              // Method A: Polygon approximation on convex hull
+              let foundPoly = false;
+              for (const eps of [0.015, 0.025, 0.038, 0.055]) {
                 const approx = new cv.Mat();
                 cv.approxPolyDP(hull, approx, eps * peri, true);
                 if (approx.rows === 4 && cv.isContourConvex(approx)) {
@@ -1047,72 +1061,109 @@
                     pts.push({ x: approx.data32S[k * 2], y: approx.data32S[k * 2 + 1] });
                   }
                   const res = scoreQuad(pts);
-                  if (res.score > bestResult.score) {
-                    bestResult = res;
-                  }
+                  if (res.score > bestResult.score) bestResult = res;
+                  foundPoly = true;
                   approx.delete();
                   break;
                 }
                 approx.delete();
               }
+
+              // Method B: Extreme-point 4-corner extraction from hull (handles slightly curved/folded A4 edges)
+              if (!foundPoly && useExtremeHullFallback) {
+                const extPts = extract4CornersFromHull(hull);
+                if (extPts) {
+                  const res = scoreQuad(extPts);
+                  if (res.score > bestResult.score) bestResult = res;
+                }
+              }
+
               hull.delete();
             }
             cnt.delete();
           }
 
-          if (!bestResult.ordered && allowMinAreaRect && largestCnt) {
-            const rect = cv.minAreaRect(largestCnt);
-            const boxPts = cv.RotatedRect.points(rect);
-            const pts = boxPts.map(p => ({ x: p.x, y: p.y }));
-            const res = scoreQuad(pts);
-            if (res.score > 0) bestResult = res;
-          }
-
-          if (largestCnt) largestCnt.delete();
           contours.delete();
           hierarchy.delete();
           return bestResult;
         };
 
-        closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(13, 13));
+        closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(15, 15));
         openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
         dilateK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
 
         let globalBest = { score: 0, ordered: null };
 
-        // PASS 1: HSV White / Light-Gray A4 Paper Mask (strictly separates paper from desk, cloth, keyboard)
+        // PASS 1: Adaptive Center-vs-Rim Brightness Separation (finds the bright A4 paper vs darker desk/bed)
+        {
+          // Measure median brightness of the outer rim vs center of the frame
+          const sData = smooth.data;
+          let rimSum = 0, rimCnt = 0;
+          let ctrSum = 0, ctrCnt = 0;
+          const rimBandX = Math.max(4, Math.round(detectWidth * 0.04));
+          const rimBandY = Math.max(4, Math.round(detectHeight * 0.04));
+          const cx0 = Math.round(detectWidth * 0.30), cx1 = Math.round(detectWidth * 0.70);
+          const cy0 = Math.round(detectHeight * 0.30), cy1 = Math.round(detectHeight * 0.70);
+
+          for (let y = 0; y < detectHeight; y += 2) {
+            const rowOff = y * detectWidth;
+            for (let x = 0; x < detectWidth; x += 2) {
+              const v = sData[rowOff + x];
+              if (x < rimBandX || x >= detectWidth - rimBandX || y < rimBandY || y >= detectHeight - rimBandY) {
+                rimSum += v; rimCnt++;
+              } else if (x >= cx0 && x <= cx1 && y >= cy0 && y <= cy1) {
+                ctrSum += v; ctrCnt++;
+              }
+            }
+          }
+          const rimMean = rimCnt ? (rimSum / rimCnt) : 90;
+          const ctrMean = ctrCnt ? (ctrSum / ctrCnt) : 180;
+
+          if (ctrMean > rimMean + 18) {
+            const adaptThresh = Math.round(rimMean + (ctrMean - rimMean) * 0.48);
+            const dynMask = new cv.Mat();
+            cv.threshold(smooth, dynMask, adaptThresh, 255, cv.THRESH_BINARY);
+            cv.morphologyEx(dynMask, dynMask, cv.MORPH_CLOSE, closeK);
+            cv.morphologyEx(dynMask, dynMask, cv.MORPH_OPEN, openK);
+            const pass1 = extractBestFromBinary(dynMask, true);
+            if (pass1.score > globalBest.score) globalBest = pass1;
+            dynMask.delete();
+          }
+        }
+
+        // PASS 2: HSV Low-Saturation White/Warm-White A4 Paper Mask (handles indoor warm bulbs up to S<=88)
         rgbMat = new cv.Mat();
         hsvMat = new cv.Mat();
         paperMask = new cv.Mat();
         cv.cvtColor(resized, rgbMat, cv.COLOR_RGBA2RGB, 0);
         cv.cvtColor(rgbMat, hsvMat, cv.COLOR_RGB2HSV, 0);
-        lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 105, 0]);
-        highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 68, 255, 255]);
+        lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 100, 0]);
+        highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 88, 255, 255]);
         cv.inRange(hsvMat, lowWhite, highWhite, paperMask);
         cv.morphologyEx(paperMask, paperMask, cv.MORPH_CLOSE, closeK);
         cv.morphologyEx(paperMask, paperMask, cv.MORPH_OPEN, openK);
-        const pass1 = extractBestFromBinary(paperMask, true);
-        if (pass1.score > globalBest.score) globalBest = pass1;
+        const pass2 = extractBestFromBinary(paperMask, true);
+        if (pass2.score > globalBest.score) globalBest = pass2;
 
-        // PASS 2: Median-Smoothed Canny Edge Detection (finds crisp A4 borders even on light desks)
-        if (globalBest.score < 0.30) {
+        // PASS 3: Median-Smoothed Canny Edge Detection (finds crisp A4 borders even on light/white desks)
+        if (globalBest.score < 0.38) {
           const edged = new cv.Mat();
-          cv.Canny(smooth, edged, 35, 115);
+          cv.Canny(smooth, edged, 30, 100);
           cv.dilate(edged, edged, dilateK);
           cv.morphologyEx(edged, edged, cv.MORPH_CLOSE, closeK);
-          const pass2 = extractBestFromBinary(edged, false);
-          if (pass2.score > globalBest.score) globalBest = pass2;
+          const pass3 = extractBestFromBinary(edged, true);
+          if (pass3.score > globalBest.score) globalBest = pass3;
           edged.delete();
         }
 
-        // PASS 3: Otsu Bright-Paper Thresholding (fallback for shadowed / warm indoor lighting)
-        if (globalBest.score < 0.22) {
+        // PASS 4: Otsu Thresholding fallback
+        if (globalBest.score < 0.25) {
           const threshOtsu = new cv.Mat();
           cv.threshold(smooth, threshOtsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
           cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_CLOSE, closeK);
           cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_OPEN, openK);
-          const pass3 = extractBestFromBinary(threshOtsu, true);
-          if (pass3.score > globalBest.score) globalBest = pass3;
+          const pass4 = extractBestFromBinary(threshOtsu, true);
+          if (pass4.score > globalBest.score) globalBest = pass4;
           threshOtsu.delete();
         }
 
@@ -1721,65 +1772,65 @@
     window.openCropModal = function (index) {
       const page = state.pages[index];
       if (!page) return;
-      state.cropEditIndex = index;
-      state.cropEditCorners = (page.corners && page.corners.length === 4)
-        ? page.corners.map(p => ({ x: p.x, y: p.y }))
-        : getDefaultA4Corners(3, 4);
+    // Tap-to-Snap Corner & Smooth Drag inside Manual Crop Editor
+    let activeCornerIdx = null;
 
-      document.getElementById('cropModalTitle').textContent = `Adjust Corners • Page ${index + 1}`;
-      cropModal.classList.remove('hidden');
+    function updateActiveCornerFromPointer(e) {
+      if (activeCornerIdx === null || !state.cropEditCorners) return;
+      const rect = cropSourceImg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
 
-      cropSourceImg.onload = () => {
-        if (!page.corners || page.corners.length !== 4) {
-          state.cropEditCorners = getDefaultA4Corners(cropSourceImg.naturalWidth, cropSourceImg.naturalHeight);
-        }
-        requestAnimationFrame(renderCropOverlay);
-      };
-      cropSourceImg.src = page.rawDataUrl;
-      if (cropSourceImg.complete && cropSourceImg.naturalWidth > 0) {
-        requestAnimationFrame(renderCropOverlay);
-      }
-    };
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      state.cropEditCorners[activeCornerIdx] = { x: nx, y: ny };
+      renderCropOverlay();
+    }
 
-    window.addEventListener('resize', () => {
-      if (!cropModal.classList.contains('hidden')) {
-        renderCropOverlay();
-      }
-    });
+    // Clicking/Tapping anywhere on a side/quadrant immediately moves that side's corner (TL, TR, BR, BL)
+    cropStageInner.addEventListener('pointerdown', (e) => {
+      if (!state.cropEditCorners) return;
+      e.preventDefault();
 
-    // Bind smooth pointer drag events to all 4 corner handles
-    cropHandles.forEach((handle) => {
-      const cornerIdx = Number(handle.dataset.corner);
-      let dragging = false;
-
-      handle.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        dragging = true;
-        handle.setPointerCapture(e.pointerId);
-      });
-
-      handle.addEventListener('pointermove', (e) => {
-        if (!dragging || !state.cropEditCorners) return;
-        e.preventDefault();
+      const handleEl = e.target.closest('.crop-handle');
+      if (handleEl) {
+        activeCornerIdx = Number(handleEl.dataset.corner);
+      } else {
         const rect = cropSourceImg.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-
         const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-        state.cropEditCorners[cornerIdx] = { x: nx, y: ny };
-        renderCropOverlay();
-      });
 
-      const endDrag = (e) => {
-        if (!dragging) return;
-        dragging = false;
-        if (handle.hasPointerCapture(e.pointerId)) {
-          handle.releasePointerCapture(e.pointerId);
-        }
-      };
-      handle.addEventListener('pointerup', endDrag);
-      handle.addEventListener('pointercancel', endDrag);
+        // Pick the corner belonging to the tapped side/quadrant:
+        // Top-Left -> 0 (TL), Top-Right -> 1 (TR), Bottom-Right -> 2 (BR), Bottom-Left -> 3 (BL)
+        if (nx < 0.5 && ny < 0.5) activeCornerIdx = 0;
+        else if (nx >= 0.5 && ny < 0.5) activeCornerIdx = 1;
+        else if (nx >= 0.5 && ny >= 0.5) activeCornerIdx = 2;
+        else activeCornerIdx = 3;
+
+        // Immediately snap that corner to the tapped spot
+        state.cropEditCorners[activeCornerIdx] = { x: nx, y: ny };
+        renderCropOverlay();
+        if (navigator.vibrate) navigator.vibrate(12);
+      }
+
+      cropStageInner.setPointerCapture(e.pointerId);
     });
+
+    cropStageInner.addEventListener('pointermove', (e) => {
+      if (activeCornerIdx === null) return;
+      e.preventDefault();
+      updateActiveCornerFromPointer(e);
+    });
+
+    const endStagePointer = (e) => {
+      if (activeCornerIdx === null) return;
+      activeCornerIdx = null;
+      if (cropStageInner.hasPointerCapture(e.pointerId)) {
+        cropStageInner.releasePointerCapture(e.pointerId);
+      }
+    };
+    cropStageInner.addEventListener('pointerup', endStagePointer);
+    cropStageInner.addEventListener('pointercancel', endStagePointer);
 
     document.getElementById('btnCancelCrop').addEventListener('click', () => {
       cropModal.classList.add('hidden');
