@@ -5,19 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>QuickScan Pro — PLI/RPLI High-Speed Document Scanner</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
   <!-- jsPDF for Single-PDF Compilation -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
   <!-- Tesseract.js for 100% Offline Client-Side OCR (Page 1 Auto-Naming) -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
+  <!-- 100% Self-Contained CSS (No External Tailwind CDN Dependency — Works on ALL Phones & Browsers) -->
   <style>
-    * {
+    *, *::before, *::after {
       -webkit-tap-highlight-color: transparent;
       box-sizing: border-box;
+      border: 0 solid #e2e8f0;
     }
     html, body {
       margin: 0;
@@ -25,28 +24,370 @@
       width: 100%;
       height: 100%;
       background-color: #f8fafc;
+      color: #0f172a;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       overscroll-behavior: none;
+      line-height: 1.5;
     }
-    .safe-top {
-      padding-top: max(12px, env(safe-area-inset-top));
+    h1, h2, h3, p { margin: 0; }
+    button, input {
+      font-family: inherit;
+      font-size: 100%;
+      line-height: inherit;
+      color: inherit;
+      margin: 0;
+      padding: 0;
     }
-    .safe-bottom {
-      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    button {
+      background-color: transparent;
+      cursor: pointer;
     }
+    button:disabled { cursor: not-allowed; }
+    img, svg { display: block; max-width: 100%; }
+
+    .safe-top { padding-top: max(12px, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     @keyframes shutterFlash {
       0% { opacity: 0.9; }
       100% { opacity: 0; }
     }
-    .flash-anim {
-      animation: shutterFlash 220ms ease-out forwards;
+    .flash-anim { animation: shutterFlash 220ms ease-out forwards; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
     }
-    .corner-handle {
-      touch-action: none;
-      cursor: grab;
+    .animate-pulse { animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    .corner-handle { touch-action: none; cursor: grab; }
+    .corner-handle:active { cursor: grabbing; }
+
+    /* Display & Layout */
+    .hidden { display: none !important; }
+    .block { display: block; }
+    .inline-block { display: inline-block; }
+    .flex { display: flex; }
+    .inline-flex { display: inline-flex; }
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .col-span-full { grid-column: 1 / -1; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .flex-1 { flex: 1 1 0%; }
+    .shrink-0 { flex-shrink: 0; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .items-end { align-items: flex-end; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .justify-end { justify-content: flex-end; }
+
+    /* Positioning */
+    .relative { position: relative; }
+    .absolute { position: absolute; }
+    .fixed { position: fixed; }
+    .sticky { position: sticky; }
+    .inset-0 { inset: 0; }
+    .inset-2 { inset: 0.5rem; }
+    .inset-x-0 { left: 0; right: 0; }
+    .top-0 { top: 0; }
+    .top-4 { top: 1rem; }
+    .-top-0\.5 { top: -0.125rem; }
+    .-top-7 { top: -1.75rem; }
+    .bottom-0 { bottom: 0; }
+    .bottom-0\.5 { bottom: 0.125rem; }
+    .-bottom-0\.5 { bottom: -0.125rem; }
+    .left-1\/2 { left: 50%; }
+    .-left-0\.5 { left: -0.125rem; }
+    .right-0\.5 { right: 0.125rem; }
+    .-right-0\.5 { right: -0.125rem; }
+    .-translate-x-1\/2 { transform: translateX(-50%); }
+    .-ml-4 { margin-left: -1rem; }
+    .-mt-4 { margin-top: -1rem; }
+    .-ml-4\.5 { margin-left: -1.125rem; }
+    .-mt-4\.5 { margin-top: -1.125rem; }
+    .z-20 { z-index: 20; }
+    .z-30 { z-index: 30; }
+    .z-40 { z-index: 40; }
+    .z-50 { z-index: 50; }
+    .z-\[100\] { z-index: 100; }
+
+    /* Sizing */
+    .w-full { width: 100%; }
+    .w-auto { width: auto; }
+    .w-\[92\%\] { width: 92%; }
+    .w-2 { width: 0.5rem; }
+    .w-3\.5 { width: 0.875rem; }
+    .w-4 { width: 1rem; }
+    .w-5 { width: 1.25rem; }
+    .w-6 { width: 1.5rem; }
+    .w-8 { width: 2rem; }
+    .w-9 { width: 2.25rem; }
+    .w-10 { width: 2.5rem; }
+    .w-14 { width: 3.5rem; }
+    .w-16 { width: 4rem; }
+    .w-20 { width: 5rem; }
+    .w-44 { width: 11rem; }
+    .h-full { height: 100%; }
+    .h-auto { height: auto; }
+    .h-2 { height: 0.5rem; }
+    .h-3\.5 { height: 0.875rem; }
+    .h-4 { height: 1rem; }
+    .h-5 { height: 1.25rem; }
+    .h-6 { height: 1.5rem; }
+    .h-8 { height: 2rem; }
+    .h-9 { height: 2.25rem; }
+    .h-10 { height: 2.5rem; }
+    .h-16 { height: 4rem; }
+    .h-20 { height: 5rem; }
+    .h-44 { height: 11rem; }
+    .min-h-screen { min-height: 100vh; }
+    .min-w-0 { min-width: 0; }
+    .min-w-\[96px\] { min-width: 96px; }
+    .max-w-xs { max-width: 20rem; }
+    .max-w-sm { max-width: 24rem; }
+    .max-w-md { max-width: 28rem; }
+    .max-w-2xl { max-width: 42rem; }
+    .max-w-full { max-width: 100%; }
+    .max-w-\[360px\] { max-width: 360px; }
+    .max-h-full { max-height: 100%; }
+    .max-h-\[68vh\] { max-height: 68vh; }
+    .aspect-\[1\/1\.414\] { aspect-ratio: 1 / 1.414; }
+
+    /* Spacing */
+    .gap-1 { gap: 0.25rem; }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+    .p-1\.5 { padding: 0.375rem; }
+    .p-2 { padding: 0.5rem; }
+    .p-2\.5 { padding: 0.625rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-4 { padding: 1rem; }
+    .p-5 { padding: 1.25rem; }
+    .px-1 { padding-left: 0.25rem; padding-right: 0.25rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+    .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+    .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    .px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .py-0\.2 { padding-top: 1px; padding-bottom: 1px; }
+    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+    .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    .py-3\.5 { padding-top: 0.875rem; padding-bottom: 0.875rem; }
+    .py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+    .py-16 { padding-top: 4rem; padding-bottom: 4rem; }
+    .pt-3 { padding-top: 0.75rem; }
+    .pt-4 { padding-top: 1rem; }
+    .pt-16 { padding-top: 4rem; }
+    .pb-1 { padding-bottom: 0.25rem; }
+    .pb-2 { padding-bottom: 0.5rem; }
+    .pb-4 { padding-bottom: 1rem; }
+    .pb-5 { padding-bottom: 1.25rem; }
+    .pb-32 { padding-bottom: 8rem; }
+    .pb-40 { padding-bottom: 10rem; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .my-3 { margin-top: 0.75rem; margin-bottom: 0.75rem; }
+    .my-8 { margin-top: 2rem; margin-bottom: 2rem; }
+    .mt-0\.5 { margin-top: 0.125rem; }
+    .mt-2 { margin-top: 0.5rem; }
+    .mt-3 { margin-top: 0.75rem; }
+    .mt-6 { margin-top: 1.5rem; }
+    .mt-7 { margin-top: 1.75rem; }
+    .ml-1 { margin-left: 0.25rem; }
+
+    /* Typography */
+    .text-\[9px\] { font-size: 9px; line-height: 1.2; }
+    .text-\[10px\] { font-size: 10px; line-height: 1.3; }
+    .text-\[11px\] { font-size: 11px; line-height: 1.35; }
+    .text-xs { font-size: 0.75rem; line-height: 1rem; }
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-base { font-size: 1rem; line-height: 1.5rem; }
+    .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+    .text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .font-extrabold { font-weight: 800; }
+    .font-black { font-weight: 900; }
+    .leading-tight { line-height: 1.25; }
+    .leading-relaxed { line-height: 1.625; }
+    .tracking-tight { letter-spacing: -0.025em; }
+    .tracking-wide { letter-spacing: 0.025em; }
+    .text-center { text-align: center; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .whitespace-nowrap { white-space: nowrap; }
+
+    /* Text Colors */
+    .text-white { color: #ffffff; }
+    .text-white\/90 { color: rgba(255, 255, 255, 0.9); }
+    .text-white\/60 { color: rgba(255, 255, 255, 0.6); }
+    .text-slate-900 { color: #0f172a; }
+    .text-slate-800 { color: #1e293b; }
+    .text-slate-700 { color: #334155; }
+    .text-slate-600 { color: #475569; }
+    .text-slate-500 { color: #64748b; }
+    .text-slate-400 { color: #94a3b8; }
+    .text-slate-300 { color: #cbd5e1; }
+    .text-slate-200 { color: #e2e8f0; }
+    .text-blue-700 { color: #1d4ed8; }
+    .text-indigo-700 { color: #4338ca; }
+    .text-emerald-400 { color: #34d399; }
+    .text-emerald-600 { color: #059669; }
+    .text-emerald-700 { color: #047857; }
+    .text-emerald-800 { color: #065f46; }
+    .text-amber-700 { color: #b45309; }
+    .text-amber-800 { color: #92400e; }
+    .text-rose-500 { color: #f43f5e; }
+    .hover\:text-rose-700:hover { color: #be123c; }
+
+    /* Backgrounds */
+    .bg-transparent { background-color: transparent; }
+    .bg-white { background-color: #ffffff; }
+    .bg-white\/95 { background-color: rgba(255, 255, 255, 0.95); }
+    .bg-white\/20 { background-color: rgba(255, 255, 255, 0.2); }
+    .bg-white\/15 { background-color: rgba(255, 255, 255, 0.15); }
+    .bg-white\/10 { background-color: rgba(255, 255, 255, 0.1); }
+    .bg-black { background-color: #000000; }
+    .bg-black\/95 { background-color: rgba(0, 0, 0, 0.95); }
+    .bg-black\/70 { background-color: rgba(0, 0, 0, 0.7); }
+    .bg-black\/55 { background-color: rgba(0, 0, 0, 0.55); }
+    .bg-black\/50 { background-color: rgba(0, 0, 0, 0.5); }
+    .bg-slate-50 { background-color: #f8fafc; }
+    .bg-slate-50\/70 { background-color: rgba(248, 250, 252, 0.7); }
+    .bg-slate-100 { background-color: #f1f5f9; }
+    .bg-slate-200 { background-color: #e2e8f0; }
+    .bg-slate-800 { background-color: #1e293b; }
+    .bg-slate-900 { background-color: #0f172a; }
+    .bg-slate-950 { background-color: #020617; }
+    .bg-blue-50 { background-color: #eff6ff; }
+    .bg-blue-100 { background-color: #dbeafe; }
+    .bg-blue-600 { background-color: #2563eb; }
+    .bg-indigo-50 { background-color: #eef2ff; }
+    .bg-indigo-100 { background-color: #e0e7ff; }
+    .bg-emerald-50 { background-color: #ecfdf5; }
+    .bg-emerald-500 { background-color: #10b981; }
+    .bg-emerald-600 { background-color: #059669; }
+    .bg-amber-50 { background-color: #fffbeb; }
+    .bg-amber-100 { background-color: #fef3c7; }
+    .bg-amber-500 { background-color: #f59e0b; }
+    .bg-amber-500\/90 { background-color: rgba(245, 158, 11, 0.9); }
+    .bg-rose-50 { background-color: #fff1f2; }
+    .bg-rose-600 { background-color: #e11d48; }
+
+    /* Gradients */
+    .bg-gradient-to-br.from-blue-600.to-indigo-700 {
+      background-image: linear-gradient(to bottom right, #2563eb, #4338ca);
     }
-    .corner-handle:active {
-      cursor: grabbing;
+    .bg-gradient-to-b.from-black\/75 {
+      background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.35), transparent);
+    }
+    .bg-gradient-to-t.from-black\/85 {
+      background-image: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.5), transparent);
+    }
+
+    /* Hover Backgrounds */
+    .hover\:bg-slate-200:hover { background-color: #e2e8f0; }
+    .hover\:bg-slate-800:hover { background-color: #1e293b; }
+    .hover\:bg-blue-100:hover { background-color: #dbeafe; }
+    .hover\:bg-indigo-100:hover { background-color: #e0e7ff; }
+    .hover\:bg-amber-100:hover { background-color: #fef3c7; }
+    .hover\:bg-emerald-600:hover { background-color: #059669; }
+    .hover\:bg-rose-50:hover { background-color: #fff1f2; }
+
+    /* Borders & Radius */
+    .border { border-width: 1px; }
+    .border-2 { border-width: 2px; }
+    .border-4 { border-width: 4px; }
+    .border-t { border-top-width: 1px; }
+    .border-b { border-bottom-width: 1px; }
+    .border-t-4 { border-top-width: 4px; }
+    .border-b-4 { border-bottom-width: 4px; }
+    .border-l-4 { border-left-width: 4px; }
+    .border-r-4 { border-right-width: 4px; }
+    .border-dashed { border-style: dashed; }
+    .border-white { border-color: #ffffff; }
+    .border-white\/60 { border-color: rgba(255, 255, 255, 0.6); }
+    .border-white\/30 { border-color: rgba(255, 255, 255, 0.3); }
+    .border-white\/25 { border-color: rgba(255, 255, 255, 0.25); }
+    .border-white\/20 { border-color: rgba(255, 255, 255, 0.2); }
+    .border-slate-100 { border-color: #f1f5f9; }
+    .border-slate-200 { border-color: #e2e8f0; }
+    .border-slate-200\/90 { border-color: rgba(226, 232, 240, 0.9); }
+    .border-slate-200\/80 { border-color: rgba(226, 232, 240, 0.8); }
+    .border-slate-300 { border-color: #cbd5e1; }
+    .border-slate-700 { border-color: #334155; }
+    .border-blue-200 { border-color: #bfdbfe; }
+    .border-blue-500\/80 { border-color: rgba(59, 130, 246, 0.8); }
+    .focus-within\:border-blue-600:focus-within { border-color: #2563eb; }
+    .border-indigo-200 { border-color: #c7d2fe; }
+    .border-emerald-200 { border-color: #a7f3d0; }
+    .border-emerald-300 { border-color: #6ee7b7; }
+    .border-emerald-500 { border-color: #10b981; }
+    .border-amber-200 { border-color: #fde68a; }
+    .border-amber-300 { border-color: #fcd34d; }
+    .border-amber-400 { border-color: #fbbf24; }
+    .border-rose-500 { border-color: #f43f5e; }
+    .rounded { border-radius: 0.25rem; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .rounded-2xl { border-radius: 1rem; }
+    .rounded-3xl { border-radius: 1.5rem; }
+    .rounded-full { border-radius: 9999px; }
+    .rounded-tl-lg { border-top-left-radius: 0.5rem; }
+    .rounded-tr-lg { border-top-right-radius: 0.5rem; }
+    .rounded-bl-lg { border-bottom-left-radius: 0.5rem; }
+    .rounded-br-lg { border-bottom-right-radius: 0.5rem; }
+
+    /* Shadows & Effects */
+    .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+    .shadow-md { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1); }
+    .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1); }
+    .shadow-xl { box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1); }
+    .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+    .shadow-blue-200 { box-shadow: 0 4px 10px -1px rgba(191, 219, 254, 0.9); }
+    .shadow-blue-300\/60 { box-shadow: 0 20px 40px -10px rgba(37, 99, 235, 0.45); }
+    .shadow-emerald-200 { box-shadow: 0 10px 18px -4px rgba(16, 185, 129, 0.35); }
+    .shadow-emerald-900\/40 { box-shadow: 0 10px 15px -3px rgba(6, 78, 59, 0.4); }
+    .shadow-\[0_0_0_9999px_rgba\(0\,0\,0\,0\.52\)\] { box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52); }
+    .drop-shadow-sm { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12)); }
+    .backdrop-blur { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    .backdrop-blur-sm { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+
+    /* Overflow, Media & Interaction */
+    .overflow-hidden { overflow: hidden; }
+    .overflow-visible { overflow: visible; }
+    .overflow-auto { overflow: auto; }
+    .object-cover { object-fit: cover; }
+    .object-contain { object-fit: contain; }
+    .pointer-events-none { pointer-events: none; }
+    .pointer-events-auto { pointer-events: auto; }
+    .select-none { user-select: none; -webkit-user-select: none; }
+    .select-text { user-select: text; -webkit-user-select: text; }
+    .touch-none { touch-action: none; }
+    .cursor-pointer { cursor: pointer; }
+    .focus\:outline-none:focus { outline: none; }
+    .transition { transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .transition-all { transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .transition-transform { transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .duration-200 { transition-duration: 200ms; }
+    .active\:scale-90:active { transform: scale(0.9); }
+    .active\:scale-95:active { transform: scale(0.95); }
+    .active\:scale-98:active { transform: scale(0.98); }
+    .disabled\:opacity-40:disabled { opacity: 0.4; }
+
+    /* Responsive (sm: >= 640px) */
+    @media (min-width: 640px) {
+      .sm\:flex-row { flex-direction: row; }
+      .sm\:flex-none { flex: none; }
+      .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sm\:items-center { align-items: center; }
     }
   </style>
 </head>
@@ -63,7 +404,7 @@
     <header class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-200">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <svg width="24" height="24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2m10 0h2a1 1 0 011 1v2m0 10v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10" />
           </svg>
         </div>
@@ -85,7 +426,7 @@
       <button id="btnStartScan" type="button"
         class="group relative w-44 h-44 rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-2xl shadow-blue-300/60 flex flex-col items-center justify-center gap-2 active:scale-95 transition-transform">
         <div class="absolute inset-2 rounded-full border-2 border-white/25 pointer-events-none"></div>
-        <svg class="w-16 h-16 drop-shadow-sm" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <svg width="64" height="64" class="w-16 h-16 drop-shadow-sm" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 8a2 2 0 012-2h2.2a2 2 0 001.6-.8l.6-.8A2 2 0 0111 3.6h2a2 2 0 011.6.8l.6.8a2 2 0 001.6.8H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" />
           <circle cx="12" cy="12.5" r="3.5" />
         </svg>
@@ -94,7 +435,7 @@
 
       <h2 class="mt-7 text-xl font-extrabold text-slate-900">Fast 8–20 Page Batch Scanning</h2>
       <p class="mt-2 text-sm text-slate-500 leading-relaxed max-w-xs">
-        Snap pages continuously with live A4 auto-crop, beige-table separation, booklet fold guard, offline Page-1 OCR naming, and direct WhatsApp PDF share.
+        Snap pages continuously with live A4 auto-crop, beige-table separation, booklet fold guard, OCR Page-1 naming, and direct WhatsApp PDF share.
       </p>
 
       <!-- Resume Review Button (visible when pages already exist) -->
@@ -111,7 +452,7 @@
           <div class="text-[10px] text-slate-500 mt-0.5">Beige Table + Fold</div>
         </div>
         <div class="bg-white border border-slate-200/80 rounded-2xl p-3 text-center shadow-sm">
-          <div class="text-xs font-extrabold text-indigo-700">Offline OCR</div>
+          <div class="text-xs font-extrabold text-indigo-700">Neural OCR</div>
           <div class="text-[10px] text-slate-500 mt-0.5">Name + PLI No.</div>
         </div>
         <div class="bg-white border border-slate-200/80 rounded-2xl p-3 text-center shadow-sm">
@@ -124,7 +465,7 @@
     <!-- Version Badge -->
     <footer class="text-center pb-1">
       <div id="appVersionBadge" class="text-[11px] font-semibold text-slate-400">
-        Version: 2026-12-17 05:44 PM IST
+        Version: 2026-12-17 06:06 PM IST
       </div>
     </footer>
   </section>
@@ -172,7 +513,7 @@
     <div class="relative z-20 flex items-center justify-between px-3 pt-3 safe-top gap-2 bg-gradient-to-b from-black/75 via-black/35 to-transparent pb-5">
       <button id="btnCloseCamera" type="button"
         class="w-10 h-10 rounded-full bg-black/50 border border-white/20 text-white flex items-center justify-center active:scale-90 transition">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <svg width="20" height="20" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
@@ -185,7 +526,7 @@
 
         <button id="btnLockCorners" type="button"
           class="px-2.5 py-1.5 rounded-full bg-black/55 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <svg width="14" height="14" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <rect x="5" y="11" width="14" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 118 0v4" />
           </svg>
@@ -195,7 +536,7 @@
         <button id="btnTorch" type="button"
           class="w-9 h-9 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center active:scale-90 transition"
           title="Toggle Flash">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <svg width="16" height="16" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
           </svg>
         </button>
@@ -237,7 +578,7 @@
       <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <button id="btnBackToHome" type="button" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 shrink-0 active:scale-95 transition">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <svg width="20" height="20" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -265,7 +606,7 @@
       <div class="flex-1 flex items-center bg-white border border-slate-200 rounded-2xl px-3 py-2 shadow-sm gap-1.5">
         <span class="text-xs font-bold text-slate-400 shrink-0">PDF:</span>
         <input id="pdfFileName" type="text" value="PLI_20261217_001"
-          class="w-full min-w-0 text-sm font-bold text-slate-800 focus:outline-none bg-transparent" />
+          class="w-full min-w-0 text-sm font-bold text-slate-800 focus:outline-none bg-transparent select-text" />
         <span class="text-xs font-bold text-slate-400 shrink-0">.pdf</span>
         <button id="btnOcrName" type="button"
           class="ml-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-extrabold shrink-0 active:scale-95 transition"
@@ -289,7 +630,7 @@
       <div class="max-w-md mx-auto flex flex-col gap-2.5">
         <button id="btnShareWhatsApp" type="button"
           class="w-full py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shadow-lg shadow-emerald-200 flex items-center justify-center gap-2 active:scale-98 transition">
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+          <svg width="20" height="20" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
             <path d="M12.03 2C6.5 2 2 6.48 2 12c0 1.96.56 3.79 1.54 5.33L2 22l4.8-1.51A9.96 9.96 0 0012.03 22C17.55 22 22 17.52 22 12S17.55 2 12.03 2zm5.82 14.12c-.25.7-1.45 1.34-2 1.42-.52.08-1.18.11-1.9-.12-.44-.14-1-.33-1.72-.64-3.02-1.31-4.99-4.37-5.14-4.57-.15-.2-1.23-1.63-1.23-3.11 0-1.48.78-2.21 1.05-2.51.28-.3.6-.38.8-.38.2 0 .4 0 .57.01.18.01.43-.07.67.51.25.6.85 2.07.92 2.22.08.15.13.33.03.53-.1.2-.15.33-.3.5-.15.18-.32.4-.45.53-.15.15-.3.31-.13.61.18.3.78 1.29 1.68 2.09 1.15 1.03 2.13 1.35 2.43 1.5.3.15.48.13.65-.08.18-.2.75-.88.95-1.18.2-.3.4-.25.68-.15.28.1 1.75.83 2.05.98.3.15.5.23.58.35.08.13.08.73-.17 1.43z" />
           </svg>
           <span>Share PDF to WhatsApp</span>
@@ -297,7 +638,7 @@
 
         <button id="btnDownloadPdf" type="button"
           class="w-full py-3 px-5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-98 transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <svg width="16" height="16" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
           </svg>
           <span>Download PDF</span>
@@ -725,7 +1066,6 @@
         if (handleEl) {
           draggingIdx = parseInt(handleEl.getAttribute('data-live-corner'), 10);
         } else {
-          // Tap-to-snap nearest quadrant corner (TL=0, TR=1, BR=2, BL=3)
           if (pos.x < 0.5 && pos.y < 0.5) draggingIdx = 0;
           else if (pos.x >= 0.5 && pos.y < 0.5) draggingIdx = 1;
           else if (pos.x >= 0.5 && pos.y >= 0.5) draggingIdx = 2;
@@ -794,7 +1134,6 @@
 
           const poly = document.getElementById('liveBorderPoly');
           if (found && found.corners) {
-            // Smooth corners to prevent jitter
             if (state.liveCorners) {
               const drift = state.liveCorners.reduce((acc, p, i) =>
                 acc + Math.hypot(p.x - found.corners[i].x, p.y - found.corners[i].y), 0) / 4;
@@ -960,7 +1299,6 @@
         const ordered = orderQuadPoints(pts);
         const [tl, tr, br, bl] = ordered;
 
-        // Shoelace area
         const area = 0.5 * Math.abs(
           tl.x * tr.y + tr.x * br.y + br.x * bl.y + bl.x * tl.y -
           (tl.y * tr.x + tr.y * br.x + br.y * bl.x + bl.y * tl.x)
@@ -976,19 +1314,15 @@
         const avgH = (leftH + rightH) / 2;
         if (avgW < w * 0.3 || avgH < h * 0.3) return;
 
-        // Perspective ratio tolerance (handles top, left-tilt, right-tilt, bottom-tilt)
         const aspect = avgH / avgW;
         if (aspect < 0.85 || aspect > 2.05) return;
 
-        // A4 ideal aspect ratio = 1.414
         const a4Score = Math.max(0, 1 - Math.abs(aspect - 1.414) / 0.65);
 
-        // Penalize extreme non-trapezoid distortion
         const wBalance = Math.min(topW, botW) / Math.max(topW, botW);
         const hBalance = Math.min(leftH, rightH) / Math.max(leftH, rightH);
         if (wBalance < 0.55 || hBalance < 0.55) return;
 
-        // Booklet fold-crease guard: if quad hugs both left & right edges, prefer tighter fit
         const totalScore = areaRatio * 55 + a4Score * 35 + ((wBalance + hBalance) / 2) * 10;
         if (totalScore > bestScore) {
           bestScore = totalScore;
@@ -1021,7 +1355,6 @@
             }
             scoreCandidateQuad(pts);
           } else if (hull.rows >= 4) {
-            // Extreme corner fitting for slightly curved/folded paper edges
             const hullPts = [];
             for (let k = 0; k < hull.rows; k++) {
               hullPts.push({ x: hull.intPtr(k, 0)[0], y: hull.intPtr(k, 0)[1] });
@@ -1052,7 +1385,6 @@
         cv.split(lab, labPlanes);
 
         // Pass 1: CIE LAB Cool-White Paper vs Warm Beige Plywood Table Separation
-        // Paper has higher L (lightness) and lower b* (less yellow/beige than plywood)
         const L = labPlanes.get(0);
         const B = labPlanes.get(2);
         const diffScore = new cv.Mat(h, w, cv.CV_8UC1);
@@ -1060,7 +1392,6 @@
         const bData = B.data;
         const dData = diffScore.data;
         for (let i = 0; i < lData.length; i++) {
-          // Neutral white paper has b* ~ 125-130; beige plywood has b* ~ 134-148
           const val = lData[i] - Math.max(0, (bData[i] - 128) * 3.2);
           dData[i] = Math.max(0, Math.min(255, Math.round(val)));
         }
@@ -1073,7 +1404,7 @@
         L.delete();
         B.delete();
 
-        // Pass 2: Multi-scale Canny Edge Detector (handles high-contrast & booklet fold crease)
+        // Pass 2: Multi-scale Canny Edge Detector
         cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
         cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
         cv.Canny(blurred, edges, 35, 115);
@@ -1100,8 +1431,6 @@
       const w = warpedCanvas.width;
       const h = warpedCanvas.height;
 
-      // Downscaled max-filter surface estimate to remove uneven shadows & yellow cast
-      // WITHOUT washing out text or over-brightening ink
       const dsW = Math.max(48, Math.round(w / 14));
       const dsH = Math.max(64, Math.round(h / 14));
       const dsCanvas = document.createElement('canvas');
@@ -1112,7 +1441,6 @@
       const dsImg = dsCtx.getImageData(0, 0, dsW, dsH);
       const dsData = dsImg.data;
 
-      // 5x5 local max per channel estimates pure local paper color
       const maxData = new Uint8ClampedArray(dsData.length);
       for (let y = 0; y < dsH; y++) {
         for (let x = 0; x < dsW; x++) {
@@ -1137,7 +1465,6 @@
       dsImg.data.set(maxData);
       dsCtx.putImageData(dsImg, 0, 0);
 
-      // Smoothly upscale background illumination map
       const bgCanvas = document.createElement('canvas');
       bgCanvas.width = w;
       bgCanvas.height = h;
@@ -1146,7 +1473,6 @@
       bgCtx.drawImage(dsCanvas, 0, 0, w, h);
       const bgData = bgCtx.getImageData(0, 0, w, h).data;
 
-      // Build crisp color & B&W outputs
       const colorCanvas = document.createElement('canvas');
       colorCanvas.width = w;
       colorCanvas.height = h;
@@ -1162,7 +1488,6 @@
       const bwImg = bwCtx.createImageData(w, h);
       const bData = bwImg.data;
 
-      // Ink-darkening LUT: keeps paper clean white (>=235 -> 255) while darkening midtone ink/handwriting
       const lut = new Uint8Array(256);
       for (let i = 0; i < 256; i++) {
         if (i >= 232) {
@@ -1174,7 +1499,6 @@
       }
 
       for (let i = 0; i < cData.length; i += 4) {
-        // Blend 72% normalized white-balance + 28% original so photos/stamps stay natural
         const nr = Math.min(255, (cData[i] * 248) / Math.max(90, bgData[i]));
         const ng = Math.min(255, (cData[i + 1] * 248) / Math.max(90, bgData[i + 1]));
         const nb = Math.min(255, (cData[i + 2] * 248) / Math.max(90, bgData[i + 2]));
@@ -1240,7 +1564,6 @@
         cropType = 'Full Frame';
       }
 
-      // Standard crisp A4 output (1400 x 1980 px)
       const outW = 1400;
       const outH = 1980;
       const warpedCanvas = document.createElement('canvas');
@@ -1353,9 +1676,7 @@
       document.getElementById('inspectModal').classList.remove('hidden');
     };
 
-    window.rescanPage = function (idx) {
-      openCamera(idx);
-    };
+    window.rescanPage = function (idx) { openCamera(idx); };
 
     window.rotatePage = function (idx) {
       const page = state.pages[idx];
@@ -1465,7 +1786,6 @@
       });
     }
 
-    // Initialize serial batch filename and interactive corner editors on load
     initBatchFileName(false);
     bindLiveCornerInteractions();
     bindCropModalInteractions();
@@ -1488,7 +1808,6 @@
       if (modalInput) modalInput.value = nameVal;
     }
 
-    // Crops a clean, readable zone of Page 1 for OCR
     function prepareOcrZoneCanvas(img, rx, ry, rw, rh, maxWidth = 1200) {
       const sx = Math.max(0, Math.round(img.naturalWidth * rx));
       const sy = Math.max(0, Math.round(img.naturalHeight * ry));
@@ -1506,7 +1825,6 @@
       return outCanvas;
     }
 
-    // Neural Cloud OCR (OCR.Space Engine 2 — far better for handwriting & forms)
     async function recognizeWithOcrSpace(canvas) {
       const base64Image = canvas.toDataURL('image/jpeg', 0.82);
       const formData = new FormData();
@@ -1538,7 +1856,6 @@
       }
     }
 
-    // Joins boxed letters like "V A R S H A   B" -> "VARSHA B" while preserving initials
     function collapseBoxedLetters(line) {
       const chunks = line.trim().split(/\s{2,}/);
       const joinedChunks = chunks.map(chunk => {
@@ -1557,8 +1874,6 @@
       if (!rawText) return '';
       const lines = rawText.split(/\r?\n/);
       const matches = [];
-
-      // Handles "PLI-2026-00130413", "PL1-2026-00130413", "P11-2026-00130413", "RPLI-2026-..."
       const searchTargets = [...lines, rawText.replace(/\r?\n/g, ' ')];
       for (const target of searchTargets) {
         const compact = target.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
@@ -1573,16 +1888,13 @@
           }
         }
       }
-
       if (matches.length > 0) {
-        // Prefer standard 8-digit sequence (e.g. PLI202600130413 -> length 15)
         matches.sort((a, b) => Math.abs(a.length - 15) - Math.abs(b.length - 15));
         return matches[0];
       }
       return '';
     }
 
-    // Strict validator that rejects OCR gibberish like "Tt Lr Slerale Ppt"
     function scoreAndCleanNameCandidate(rawLine) {
       if (!rawLine) return null;
       const stopWords = /\b(FIRST|MIDDLE|LAST|INT|MISDLE|NAME|NAMA|OF|MR|MRS|MS|SHRI|SMT|PROPONENT|PROPOSER|PROPOSERS|DETAILS|DETAIN|FATHER|FATHERS|HUSBAND|HUSBANDS|SPOUSE|MARRIED|UNMARRIED|SINGLE|GENDER|MALE|FEMALE|DATE|BIRTH|PRODUCT|POLICY|TYPE|TEE|WLA|CWA|EA|AEA|YS|OFFICIAL|USE|ONLY|RECEIPT|AMOUNT|DEPOSITED|POST|OFFICE|DEPARTMENT|POSTS|PROPOSAL|FORM|LIFE|INSURANCE|INDIAN|INDIA|KERALA|KAKKUR|CASH|AGENT|SALES|FORCE|CODE|DECLARATION|FOR|IN|CASE|PLEASE|CAPITAL|LETTERS|ALL|ENTRIES|SHOULD|BE|FILLED|STATION|SALONLY|GUARD|MTS|GDS|BPM|PHOTOGRAPH|PASSPORT|SIZE|RECENT|SECTION|RPLI|PLI|PASTE|HERE|AFFIX|BO|SO|HO)\b/gi;
@@ -1636,7 +1948,6 @@
       const lines = (fullTopText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const candidates = [];
 
-      // Priority 1: Lines directly under "1. Proposer's Details / First Name / Name of Proponent"
       const anchorIdx = lines.findIndex(l =>
         /proposer.?s\s*det|name\s*of\s*prop|first\s*name|middle\s*name|last\s*name/i.test(l)
       );
@@ -1648,7 +1959,6 @@
         }
       }
 
-      // Priority 2: Any clean ALL-CAPS name appearing above Father's/Husband's Name
       const fatherIdx = lines.findIndex(l => /father|husband|spouse|gender|married/i.test(l));
       const scanLimit = fatherIdx > 0 ? fatherIdx : lines.length;
       const startIdx = Math.max(0, Math.floor(scanLimit * 0.35));
@@ -1681,13 +1991,11 @@
 
       try {
         const img = await loadImage(page1.colorDataUrl || page1.rawDataUrl);
-        // Top 66% of Page 1 contains Proposal No. + 1. Proposer's Details (Name of Proponent)
         const topHalfCanvas = prepareOcrZoneCanvas(img, 0.02, 0.02, 0.96, 0.65, 1300);
 
         let fullTopText = '';
         let usedEngine = 'Neural OCR';
 
-        // Primary: OCR.Space Neural Engine 2 (excellent for handwritten/boxed PLI forms)
         try {
           fullTopText = await recognizeWithOcrSpace(topHalfCanvas);
         } catch (cloudErr) {
@@ -1869,7 +2177,6 @@
     document.getElementById('btnStartScan').addEventListener('click', () => openCamera(null));
     document.getElementById('btnResumeReview').addEventListener('click', () => switchView('review'));
 
-    // Camera Listeners
     document.getElementById('btnCloseCamera').addEventListener('click', () => {
       state.rescanIndex = null;
       switchView(state.pages.length > 0 ? 'review' : 'home');
@@ -1894,7 +2201,6 @@
       }
     });
 
-    // Review Screen Listeners
     document.getElementById('btnBackToHome').addEventListener('click', () => switchView('home'));
     document.getElementById('btnNextBatch').addEventListener('click', startNextBatch);
     document.getElementById('btnAddMorePages').addEventListener('click', () => openCamera(null));
@@ -1902,7 +2208,6 @@
     document.getElementById('btnShareWhatsApp').addEventListener('click', () => openRenameExportModal(true));
     document.getElementById('btnDownloadPdf').addEventListener('click', () => openRenameExportModal(false));
 
-    // Rename & Confirm Modal Listeners
     document.getElementById('btnRenameCancel').addEventListener('click', () => {
       document.getElementById('renameModal').classList.add('hidden');
     });
@@ -1949,12 +2254,10 @@
       renderReviewGrid();
     });
 
-    // Inspect Modal Listener
     document.getElementById('btnCloseInspect').addEventListener('click', () => {
       document.getElementById('inspectModal').classList.add('hidden');
     });
 
-    // Crop Modal Listeners
     document.getElementById('btnCropCancel').addEventListener('click', () => {
       document.getElementById('cropModal').classList.add('hidden');
       state.cropEditIndex = null;
