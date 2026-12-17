@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:38 PM IST
+      Version: 2026-12-17 03:42 PM IST
     </div>
   </section>
 
@@ -817,23 +817,18 @@
             gray = new cv.Mat();
             cv.cvtColor(resized, gray, cv.COLOR_RGBA2GRAY, 0);
 
-            // Morphological close to erase text lines inside the paper so only outer page borders remain
-            const closeKernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
-            const morphMat = new cv.Mat();
-            cv.morphologyEx(gray, morphMat, cv.MORPH_CLOSE, closeKernel);
-            closeKernel.delete();
-
             blurred = new cv.Mat();
-            cv.GaussianBlur(morphMat, blurred, new cv.Size(5, 5), 0);
-            morphMat.delete();
+            cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
 
             // Helper to scan a binary edge/mask image for the best 4-corner document contour
-            const findBestQuad = (binaryMat, minAreaRatio) => {
+            const findBestQuad = (binaryMat, minAreaRatio, allowMinAreaRect = false) => {
               const localContours = new cv.MatVector();
               const localHierarchy = new cv.Mat();
               cv.findContours(binaryMat, localContours, localHierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-              const minArea = (detectWidth * detectHeight) * minAreaRatio;
+              const imgArea = detectWidth * detectHeight;
+              const minArea = imgArea * minAreaRatio;
+              const maxArea = imgArea * 0.90;
               let maxScore = 0;
               let foundQuad = null;
               let largestCnt = null;
@@ -842,7 +837,7 @@
               for (let i = 0; i < localContours.size(); i++) {
                 const cnt = localContours.get(i);
                 const area = cv.contourArea(cnt);
-                if (area > minArea && area < (detectWidth * detectHeight) * 0.96) {
+                if (area > minArea && area < maxArea) {
                   if (area > largestArea) {
                     if (largestCnt) largestCnt.delete();
                     largestCnt = cnt.clone();
@@ -850,7 +845,7 @@
                   }
                   const peri = cv.arcLength(cnt, true);
                   const approx = new cv.Mat();
-                  cv.approxPolyDP(cnt, approx, 0.03 * peri, true);
+                  cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
 
                   if (approx.rows === 4 && cv.isContourConvex(approx)) {
                     if (area > maxScore) {
@@ -867,8 +862,8 @@
                 cnt.delete();
               }
 
-              // Fallback: if no clean 4-corner polygon was found, use bounding box of the largest paper contour
-              if (!foundQuad && largestCnt) {
+              // Only use minAreaRect when coming from the clean white-paper mask
+              if (!foundQuad && allowMinAreaRect && largestCnt) {
                 const rect = cv.minAreaRect(largestCnt);
                 const boxPts = cv.RotatedRect.points(rect);
                 foundQuad = cv.matFromArray(4, 1, cv.CV_32SC2, [
@@ -885,34 +880,51 @@
               return foundQuad;
             };
 
-            // PASS 1: Canny edge detection (works best on contrasting backgrounds)
-            const edged1 = new cv.Mat();
-            cv.Canny(blurred, edged1, 45, 145);
-            const dilateK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-            cv.dilate(edged1, edged1, dilateK);
-            bestApprox = findBestQuad(edged1, 0.14);
-            edged1.delete();
+            const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11));
+            const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
 
-            // PASS 2: Otsu bright-paper thresholding (catches white paper on wood/bed/table even with soft shadows)
+            // PASS 1 (BEST FOR COLORED BACKGROUNDS): White/Bright Paper Segmentation via HSV
+            // Paper has LOW saturation (S <= 85) and HIGH brightness (V >= 135)
+            const rgbMat = new cv.Mat();
+            const hsvMat = new cv.Mat();
+            const paperMask = new cv.Mat();
+            cv.cvtColor(resized, rgbMat, cv.COLOR_RGBA2RGB, 0);
+            cv.cvtColor(rgbMat, hsvMat, cv.COLOR_RGB2HSV, 0);
+            const lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 130, 0]);
+            const highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 90, 255, 255]);
+            cv.inRange(hsvMat, lowWhite, highWhite, paperMask);
+            cv.morphologyEx(paperMask, paperMask, cv.MORPH_CLOSE, closeK);
+            cv.morphologyEx(paperMask, paperMask, cv.MORPH_OPEN, openK);
+            bestApprox = findBestQuad(paperMask, 0.16, true);
+            lowWhite.delete();
+            highWhite.delete();
+            paperMask.delete();
+            hsvMat.delete();
+            rgbMat.delete();
+
+            // PASS 2: Canny Edge Detection (strictly 4-corner convex)
+            if (!bestApprox) {
+              const edged1 = new cv.Mat();
+              cv.Canny(blurred, edged1, 50, 150);
+              const dilateK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+              cv.dilate(edged1, edged1, dilateK);
+              bestApprox = findBestQuad(edged1, 0.16, false);
+              dilateK.delete();
+              edged1.delete();
+            }
+
+            // PASS 3: Otsu Bright-Paper Thresholding
             if (!bestApprox) {
               const threshOtsu = new cv.Mat();
               cv.threshold(blurred, threshOtsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-              cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_CLOSE, dilateK);
-              bestApprox = findBestQuad(threshOtsu, 0.14);
+              cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_CLOSE, closeK);
+              cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_OPEN, openK);
+              bestApprox = findBestQuad(threshOtsu, 0.16, true);
               threshOtsu.delete();
             }
 
-            // PASS 3: Adaptive threshold fallback for uneven lighting
-            if (!bestApprox) {
-              const threshAdapt = new cv.Mat();
-              cv.adaptiveThreshold(blurred, threshAdapt, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 21, 5);
-              cv.bitwise_not(threshAdapt, threshAdapt);
-              cv.dilate(threshAdapt, threshAdapt, dilateK);
-              bestApprox = findBestQuad(threshAdapt, 0.14);
-              threshAdapt.delete();
-            }
-
-            dilateK.delete();
+            closeK.delete();
+            openK.delete();
 
             let croppedSuccess = false;
 
@@ -928,7 +940,17 @@
 
               // Order points: [top-left, top-right, bottom-right, bottom-left]
               const ordered = orderCornerPoints(pts);
-              const [tl, tr, br, bl] = ordered;
+              let [tl, tr, br, bl] = ordered;
+
+              // Subtle 1.5% inset toward center to shave off any thin background border
+              const cx = (tl.x + tr.x + br.x + bl.x) / 4;
+              const cy = (tl.y + tr.y + br.y + bl.y) / 4;
+              const inset = 0.015;
+              const pullIn = (p) => ({
+                x: p.x + (cx - p.x) * inset,
+                y: p.y + (cy - p.y) * inset
+              });
+              tl = pullIn(tl); tr = pullIn(tr); br = pullIn(br); bl = pullIn(bl);
 
               const widthTop = Math.hypot(tr.x - tl.x, tr.y - tl.y);
               const widthBottom = Math.hypot(br.x - bl.x, br.y - bl.y);
