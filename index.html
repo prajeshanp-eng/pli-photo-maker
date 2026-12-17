@@ -124,7 +124,7 @@
     <!-- Version Badge -->
     <footer class="text-center pb-1">
       <div id="appVersionBadge" class="text-[11px] font-semibold text-slate-400">
-        Version: 2026-12-17 05:27 PM IST
+        Version: 2026-12-17 05:34 PM IST
       </div>
     </footer>
   </section>
@@ -1469,93 +1469,46 @@
         .trim();
     }
 
-    // Crops a specific percentage zone of Page 1 and removes form grid-box lines
-    // so handwritten letters inside individual boxes (|V|A|R|S|H|A| |B|) read cleanly.
-    function prepareOcrZoneCanvas(img, rx, ry, rw, rh, removeGridLines = true) {
+    // Crops a clean, high-contrast, upscaled zone of Page 1 WITHOUT destructive
+    // vertical line removal (which previously erased strokes of capital letters).
+    function prepareOcrZoneCanvas(img, rx, ry, rw, rh) {
       const sx = Math.max(0, Math.round(img.naturalWidth * rx));
       const sy = Math.max(0, Math.round(img.naturalHeight * ry));
       const sw = Math.min(img.naturalWidth - sx, Math.round(img.naturalWidth * rw));
       const sh = Math.min(img.naturalHeight - sy, Math.round(img.naturalHeight * rh));
 
-      // Upscale slightly if small so Tesseract recognizes boxed capital letters accurately
-      const scale = sw < 1100 ? 1.5 : 1.0;
+      const scale = sw < 1200 ? 1.5 : 1.0;
       const outCanvas = document.createElement('canvas');
       outCanvas.width = Math.max(40, Math.round(sw * scale));
       outCanvas.height = Math.max(40, Math.round(sh * scale));
-      const ctx = outCanvas.getContext('2d');
+      const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outCanvas.width, outCanvas.height);
 
-      if (!removeGridLines || !state.cvReady) return outCanvas;
-
-      let src = null, gray = null, inv = null;
-      let hKernel = null, vKernel = null, hLines = null, vLines = null;
-      let gridMask = null, dilK = null, cleanInv = null, cleanBin = null;
-      try {
-        src = cv.imread(outCanvas);
-        gray = new cv.Mat();
-        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-
-        // Adaptive threshold to isolate ink + form lines on black background
-        inv = new cv.Mat();
-        cv.adaptiveThreshold(gray, inv, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 12);
-
-        // Detect long straight horizontal and vertical form box lines
-        const hLen = Math.max(24, Math.round(outCanvas.width * 0.045));
-        const vLen = Math.max(18, Math.round(outCanvas.height * 0.14));
-        hKernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(hLen, 1));
-        vKernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(1, vLen));
-
-        hLines = new cv.Mat();
-        vLines = new cv.Mat();
-        cv.morphologyEx(inv, hLines, cv.MORPH_OPEN, hKernel);
-        cv.morphologyEx(inv, vLines, cv.MORPH_OPEN, vKernel);
-
-        gridMask = new cv.Mat();
-        cv.add(hLines, vLines, gridMask);
-
-        // Slightly widen grid mask by 2px so thin box borders vanish cleanly
-        dilK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-        cv.dilate(gridMask, gridMask, dilK);
-
-        // Erase grid lines from inverted text image, then invert back to black-on-white
-        cleanInv = new cv.Mat();
-        cv.subtract(inv, gridMask, cleanInv);
-
-        cleanBin = new cv.Mat();
-        cv.bitwise_not(cleanInv, cleanBin);
-        cv.imshow(outCanvas, cleanBin);
-      } catch (e) {
-        // Fallback to original cropped zone canvas
-      } finally {
-        if (src) src.delete();
-        if (gray) gray.delete();
-        if (inv) inv.delete();
-        if (hKernel) hKernel.delete();
-        if (vKernel) vKernel.delete();
-        if (hLines) hLines.delete();
-        if (vLines) vLines.delete();
-        if (gridMask) gridMask.delete();
-        if (dilK) dilK.delete();
-        if (cleanInv) cleanInv.delete();
-        if (cleanBin) cleanBin.delete();
+      // Gentle grayscale contrast stretch so blue/black ink stands out sharply
+      const imgData = ctx.getImageData(0, 0, outCanvas.width, outCanvas.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const v = lum > 215 ? 255 : Math.max(0, Math.min(255, Math.round((lum - 25) * 1.25)));
+        d[i] = v;
+        d[i + 1] = v;
+        d[i + 2] = v;
+        d[i + 3] = 255;
       }
-
+      ctx.putImageData(imgData, 0, 0);
       return outCanvas;
     }
 
-    // Joins boxed letters like "V A R S H A   B" -> "VARSHA B" while keeping normal words intact
+    // Joins boxed letters like "V A R S H A   B" -> "VARSHA B" while preserving initials
     function collapseBoxedLetters(line) {
-      // Split by 2+ spaces first to preserve actual word/initial boundaries
       const chunks = line.trim().split(/\s{2,}/);
       const joinedChunks = chunks.map(chunk => {
         const tokens = chunk.trim().split(/\s+/).filter(Boolean);
         if (tokens.length <= 1) return chunk.trim();
         const singleCount = tokens.filter(t => t.length === 1).length;
-        // If most tokens in this chunk are single letters (boxed handwriting), merge them
         if (singleCount >= Math.ceil(tokens.length * 0.65)) {
-          // Keep a standalone trailing initial if preceded by 3+ merged letters and separated cleanly
           return tokens.join('');
         }
         return tokens.join(' ');
@@ -1564,19 +1517,26 @@
     }
 
     function extractProposalNumber(rawText) {
-      const text = (rawText || '').replace(/[|]/g, 'I');
-      const propRegex = /\b(R?\s*P\s*[LI1]\s*[I1])\s*[-_.: ]?\s*(20[0-9OIl]{2})\s*[-_.: ]?\s*([0-9OIl\s]{6,12})\b/gi;
+      if (!rawText) return '';
+      const lines = rawText.split(/\r?\n/);
       const matches = [];
-      let m;
-      while ((m = propRegex.exec(text)) !== null) {
-        const rawPrefix = m[1].replace(/\s+/g, '').toUpperCase();
-        const prefix = rawPrefix.startsWith('R') ? 'RPLI' : 'PLI';
-        const year = m[2].replace(/O/gi, '0').replace(/[Il]/g, '1');
-        const digitsOnly = m[3].replace(/O/gi, '0').replace(/[Il]/g, '1').replace(/\D/g, '');
-        if (digitsOnly.length >= 6 && digitsOnly.length <= 10) {
-          matches.push(`${prefix}${year}${digitsOnly}`);
+
+      // Check both raw lines and stripped alphanumeric versions (handles "| PL1-2026-00130413- |")
+      const searchTargets = [...lines, rawText.replace(/\r?\n/g, ' ')];
+      for (const target of searchTargets) {
+        const compact = target.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const re = /(R?P[LI1][I1])(20[0-9OI]{2})([0-9OI]{6,10})/g;
+        let m;
+        while ((m = re.exec(compact)) !== null) {
+          const prefix = m[1].startsWith('R') ? 'RPLI' : 'PLI';
+          const year = m[2].replace(/O/g, '0').replace(/I/g, '1');
+          const seq = m[3].replace(/O/g, '0').replace(/I/g, '1');
+          if (/^\d{4}$/.test(year) && /^\d{6,10}$/.test(seq)) {
+            matches.push(`${prefix}${year}${seq}`);
+          }
         }
       }
+
       if (matches.length > 0) {
         // Prefer standard 8-digit sequence (e.g. PLI202600130413 -> length 15)
         matches.sort((a, b) => Math.abs(a.length - 15) - Math.abs(b.length - 15));
@@ -1585,9 +1545,14 @@
       return '';
     }
 
-    function cleanNameCandidate(rawLine) {
-      if (!rawLine) return '';
-      const stopWords = /\b(FIRST|MIDDLE|LAST|NAME|OF|MR|MRS|MS|SHRI|SMT|PROPONENT|PROPOSER|PROPOSERS|DETAILS|FATHER|FATHERS|HUSBAND|HUSBANDS|SPOUSE|MARRIED|SINGLE|GENDER|MALE|FEMALE|DATE|BIRTH|PRODUCT|POLICY|TYPE|WLA|CWA|EA|AEA|YS|OFFICIAL|USE|ONLY|RECEIPT|AMOUNT|DEPOSITED|POST|OFFICE|DEPARTMENT|POSTS|PROPOSAL|FORM|LIFE|INSURANCE|INDIAN|INDIA|KERALA|KAKKUR|CASH|AGENT|SALES|FORCE|CODE|DECLARATION|FOR|IN|CASE|PLEASE|CAPITAL|LETTERS|ALL|ENTRIES|SHOULD|BE|FILLED)\b/gi;
+    // Strict validator that rejects OCR gibberish like "Tt Lr Slerale Ppt"
+    function scoreAndCleanNameCandidate(rawLine) {
+      if (!rawLine) return null;
+      const stopWords = /\b(FIRST|MIDDLE|LAST|INT|MISDLE|NAME|NAMA|OF|MR|MRS|MS|SHRI|SMT|PROPONENT|PROPOSER|PROPOSERS|DETAILS|DETAIN|FATHER|FATHERS|HUSBAND|HUSBANDS|SPOUSE|MARRIED|UNMARRIED|SINGLE|GENDER|MALE|FEMALE|DATE|BIRTH|PRODUCT|POLICY|TYPE|TEE|WLA|CWA|EA|AEA|YS|OFFICIAL|USE|ONLY|RECEIPT|AMOUNT|DEPOSITED|POST|OFFICE|DEPARTMENT|POSTS|PROPOSAL|FORM|LIFE|INSURANCE|INDIAN|INDIA|KERALA|KAKKUR|CASH|AGENT|SALES|FORCE|CODE|DECLARATION|FOR|IN|CASE|PLEASE|CAPITAL|LETTERS|ALL|ENTRIES|SHOULD|BE|FILLED|STATION|SALONLY|GUARD|MTS|GDS|BPM|PHOTOGRAPH|PASSPORT|SIZE|RECENT|SECTION|RPLI|PLI)\b/gi;
+
+      const originalLetters = (rawLine.match(/[A-Za-z]/g) || []);
+      const upperLetters = (rawLine.match(/[A-Z]/g) || []);
+      const upperRatio = originalLetters.length > 0 ? upperLetters.length / originalLetters.length : 0;
 
       let line = rawLine
         .replace(/[|[\]{}()_~`=:;,"'0-9]/g, ' ')
@@ -1598,54 +1563,79 @@
 
       line = collapseBoxedLetters(line);
       line = line.replace(stopWords, ' ').replace(/\s+/g, ' ').trim();
-
-      // Remove stray single lowercase noise letters at start (like "i " from "i. Name")
       line = line.replace(/^[ivx]\s+/i, '').trim();
 
-      // Valid name: 3..32 chars, only letters & spaces, at least one 3+ letter word
-      const words = line.split(' ').filter(Boolean);
-      const hasMainWord = words.some(w => w.length >= 3);
-      if (line.length >= 3 && line.length <= 32 && hasMainWord && /^[A-Za-z ]+$/.test(line)) {
-        return toTitleCaseName(line);
+      if (!line || line.length < 3 || line.length > 30 || !/^[A-Za-z ]+$/.test(line)) {
+        return null;
       }
-      return '';
+
+      const words = line.split(' ').filter(Boolean);
+      if (words.length === 0 || words.length > 4) return null;
+
+      // Reject gibberish lines that have 2+ short 2-letter nonsense words (e.g. "Tt Lr")
+      const twoLetterWords = words.filter(w => w.length === 2).length;
+      if (twoLetterWords >= 2) return null;
+
+      // Primary word must be at least 3 letters and contain a vowel (rejects "Ppt", "Bpm", etc.)
+      const mainWords = words.filter(w => w.length >= 3);
+      if (mainWords.length === 0) return null;
+      const allMainHaveVowels = mainWords.every(w => /[AEIOUYaeiouy]/.test(w));
+      if (!allMainHaveVowels) return null;
+
+      // Reject weird 4+ consonant clusters typical of OCR noise
+      if (/[BCDFGHJKLMNPQRSTVWXZ]{4,}/i.test(line.replace(/\s+/g, ''))) return null;
+
+      // Score: strongly prefer ALL-CAPS (boxed form entries) and clean 1–3 word names
+      let score = 0;
+      if (upperRatio >= 0.75) score += 50;
+      else if (upperRatio >= 0.45) score += 20;
+      else score -= 15;
+
+      if (words.length >= 1 && words.length <= 3) score += 15;
+      if (words.length === 2 && words[0].length >= 4 && words[1].length <= 2) score += 20; // e.g., "VARSHA B"
+      if (mainWords[0].length >= 4 && mainWords[0].length <= 14) score += 10;
+
+      if (score < 20) return null;
+      return { name: toTitleCaseName(line), score };
     }
 
     function extractProponentName(nameZoneText, fullTopText) {
       const parseLines = (txt) => (txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const candidates = [];
 
-      // Strategy 1: Dedicated "Name of Proponent" zone (with grid lines already removed)
+      const scanBlockAfterAnchor = (lines, bonus) => {
+        const anchorIdx = lines.findIndex(l =>
+          /proposer.?s\s*det|name\s*of\s*prop|first\s*name|int\s*name|middle\s*name|misdle\s*name|ber.?s\s*det/i.test(l)
+        );
+        if (anchorIdx < 0) return;
+
+        for (let i = anchorIdx + 1; i <= Math.min(lines.length - 1, anchorIdx + 5); i++) {
+          if (/father|husband|spouse|gender|married|age\s*proof/i.test(lines[i])) break;
+          const res = scoreAndCleanNameCandidate(lines[i]);
+          if (res) candidates.push({ name: res.name, score: res.score + bonus });
+        }
+      };
+
+      // Priority 1: Lines directly under "1. Proposer's Details / Name of Proponent" in full top half
+      scanBlockAfterAnchor(parseLines(fullTopText), 40);
+
+      // Priority 2: Lines directly under anchor in dedicated Name band
+      scanBlockAfterAnchor(parseLines(nameZoneText), 35);
+
+      // Priority 3: ALL-CAPS candidate inside the dedicated Name band (strictly above Father's Name)
       const zoneLines = parseLines(nameZoneText);
-      const labelIdx = zoneLines.findIndex(l => /name\s*of\s*prop|first\s*name|proposer.?s\s*det|ber.?s\s*det/i.test(l));
-      const fatherIdx = zoneLines.findIndex((l, idx) => idx > Math.max(-1, labelIdx) && /father|husband|spouse|gender|married/i.test(l));
-
-      const startIdx = labelIdx >= 0 ? labelIdx + 1 : 0;
-      const endIdx = fatherIdx > startIdx ? fatherIdx : Math.min(zoneLines.length, startIdx + 4);
-
-      for (let i = startIdx; i < endIdx; i++) {
-        const cand = cleanNameCandidate(zoneLines[i]);
-        if (cand) return cand;
-      }
-
-      // If zone had name on the same line after label or anywhere before Father's Name
-      for (let i = 0; i < (fatherIdx > 0 ? fatherIdx : zoneLines.length); i++) {
-        const cand = cleanNameCandidate(zoneLines[i]);
-        if (cand) return cand;
-      }
-
-      // Strategy 2: Fallback to Full Top Half OCR text
-      const fullLines = parseLines(fullTopText);
-      for (let i = 0; i < fullLines.length; i++) {
-        if (/name\s*of\s*prop|proposer.?s\s*det|ber.?s\s*det|first\s*name/i.test(fullLines[i])) {
-          for (let j = i + 1; j <= Math.min(fullLines.length - 1, i + 4); j++) {
-            if (/father|husband|spouse|gender/i.test(fullLines[j])) break;
-            const cand = cleanNameCandidate(fullLines[j]);
-            if (cand) return cand;
-          }
+      const fatherIdx = zoneLines.findIndex(l => /father|husband|spouse|gender|married/i.test(l));
+      const limit = fatherIdx > 0 ? fatherIdx : Math.min(zoneLines.length, 6);
+      for (let i = 0; i < limit; i++) {
+        const res = scoreAndCleanNameCandidate(zoneLines[i]);
+        if (res && res.score >= 50) {
+          candidates.push({ name: res.name, score: res.score });
         }
       }
 
-      return '';
+      if (candidates.length === 0) return '';
+      candidates.sort((a, b) => b.score - a.score);
+      return candidates[0].name;
     }
 
     async function runPage1Ocr(manualTrigger = false) {
@@ -1667,20 +1657,19 @@
       try {
         const img = await loadImage(page1.colorDataUrl || page1.rawDataUrl);
 
-        // Pass 1: Dedicated "1. Proposer's Details -> Name of Proponent" band (y: 37%..55%)
-        // with OpenCV grid-box line removal so boxed letters read cleanly
-        const nameZoneCanvas = prepareOcrZoneCanvas(img, 0.04, 0.37, 0.92, 0.19, true);
+        // Clean high-contrast crops (NO destructive vertical line erasure)
+        // Band 1: Top 66% of Page 1 (Proposal No. + 1. Proposer's Details + Name of Proponent)
+        const topHalfCanvas = prepareOcrZoneCanvas(img, 0.02, 0.03, 0.96, 0.64);
+        // Band 2: Focused Name of Proponent zone (y: 38%..58%)
+        const nameZoneCanvas = prepareOcrZoneCanvas(img, 0.03, 0.38, 0.94, 0.20);
 
-        // Pass 2: Top half (y: 0%..56%) for Proposal No. + fallback context
-        const topHalfCanvas = prepareOcrZoneCanvas(img, 0.02, 0.03, 0.96, 0.54, false);
-
-        const [nameRes, topRes] = await Promise.all([
-          Tesseract.recognize(nameZoneCanvas, 'eng'),
-          Tesseract.recognize(topHalfCanvas, 'eng')
+        const [topRes, nameRes] = await Promise.all([
+          Tesseract.recognize(topHalfCanvas, 'eng'),
+          Tesseract.recognize(nameZoneCanvas, 'eng')
         ]);
 
-        const nameZoneText = nameRes && nameRes.data ? nameRes.data.text : '';
         const fullTopText = topRes && topRes.data ? topRes.data.text : '';
+        const nameZoneText = nameRes && nameRes.data ? nameRes.data.text : '';
 
         const proposalNo = extractProposalNumber(fullTopText) || extractProposalNumber(nameZoneText);
         const proponentName = extractProponentName(nameZoneText, fullTopText);
@@ -1693,7 +1682,7 @@
           if (input && combined) input.value = combined;
           showToast(`Auto-named: ${combined}`, 'success');
         } else if (manualTrigger) {
-          showToast('Could not read Name/Proposal No clearly — please type manually', 'warn');
+          showToast('Could not read Name/Proposal No clearly — keeping serial name', 'warn');
         }
       } catch (err) {
         console.error('OCR Error:', err);
