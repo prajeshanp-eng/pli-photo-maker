@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:36 PM IST
+      Version: 2026-12-17 03:38 PM IST
     </div>
   </section>
 
@@ -452,6 +452,16 @@
         clearInterval(cvReadyPoller);
       }
     }, 500);
+
+    /**
+     * Non-blocking Toast Helper (Replacement for alert)
+     */
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        error: 'bg-red-600 text-white'
       };
       const el = document.createElement('div');
       el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg text-center transition-all duration-200`;
