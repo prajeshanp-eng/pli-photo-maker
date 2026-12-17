@@ -92,20 +92,20 @@
     <header class="flex items-center justify-between pt-2">
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/20">
-      <!-- OpenCV Engine Status Pill + AI Settings Button -->
-      <div class="flex items-center gap-2">
-        <div id="cvBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-          <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-          <span>Loading AI Crop...</span>
-        </div>
-        <button id="btnOpenSettings" type="button"
-          class="w-9 h-9 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center shadow-sm hover:bg-slate-50 active:scale-95 transition"
-          title="AI Settings">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <circle cx="12" cy="12" r="3" />
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-        </button>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base text-slate-900 leading-tight">QuickScan Pro</h1>
+          <p class="text-[11px] font-medium text-slate-400">100% Offline Scanner</p>
+        </div>
+      </div>
+
+      <!-- Offline OpenCV Engine Status Pill -->
+      <div id="cvBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+        <span>Loading Scanner...</span>
       </div>
     </header>
 
@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:56 PM IST
+      Version: 2026-12-17 04:23 PM IST
     </div>
   </section>
 
@@ -388,66 +388,110 @@
     <div class="flex-1 flex items-center justify-center overflow-auto my-3">
       <img id="zoomModalImg" src="" alt="Full Page Preview" class="max-h-full max-w-full rounded-lg shadow-2xl object-contain" />
     </div>
-    <div class="flex justify-center">
+    <div class="flex justify-center gap-3">
+      <button id="btnZoomCrop" type="button"
+        class="px-5 py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm shadow-lg active:scale-95 transition">
+        Adjust 4 Corners
+      </button>
       <button id="btnZoomRescan" type="button"
-        class="px-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm shadow-lg active:scale-95 transition">
-        Rescan This Page
+        class="px-5 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm shadow-lg active:scale-95 transition">
+        Rescan Page
       </button>
     </div>
   </div>
 
-  <!-- AI Settings Modal (Gemini API Key stored only in browser localStorage) -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="font-extrabold text-base text-slate-900">AI Auto-Crop Settings</h3>
-        <button id="btnCloseSettings" type="button" class="p-1.5 rounded-full text-slate-400 hover:bg-slate-100">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
+  <!-- Interactive 4-Corner Manual Crop Editor Modal (100% Offline, Touch & Mouse) -->
+  <div id="cropModal" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between select-none">
+    <!-- Top Bar -->
+    <div class="flex items-center justify-between px-4 py-3.5 bg-slate-900/90 border-b border-white/10 text-white">
+      <button id="btnCancelCrop" type="button"
+        class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold active:scale-95 transition">
+        Cancel
+      </button>
+      <div class="text-center">
+        <h3 id="cropModalTitle" class="font-extrabold text-sm">Adjust 4 Corners</h3>
+        <p class="text-[11px] text-slate-400">Drag circles to document edges</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btnCropAuto" type="button"
+          class="px-2.5 py-1.5 rounded-xl bg-blue-600/90 hover:bg-blue-500 text-xs font-bold active:scale-95 transition"
+          title="Re-detect 4 corners automatically">
+          Auto
+        </button>
+        <button id="btnCropFull" type="button"
+          class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold active:scale-95 transition"
+          title="Select full photo">
+          Full
         </button>
       </div>
-      <p class="text-xs text-slate-500 leading-relaxed mb-4">
-        Paste your free <strong>Gemini API Key</strong> from Google AI Studio for exact AI document corner detection. Stored privately in your phone browser only.
-      </p>
-      <label for="geminiApiKeyInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-        Gemini API Key
-      </label>
-      <input id="geminiApiKeyInput" type="password" placeholder="AIza..."
-        class="w-full text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4" />
-      <div class="flex gap-2">
-        <button id="btnClearApiKey" type="button"
-          class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs hover:bg-slate-200 transition">
-          Clear
-        </button>
-        <button id="btnSaveApiKey" type="button"
-          class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 shadow-md transition">
-          Save Key
-        </button>
+    </div>
+
+    <!-- Interactive Image + 4-Corner Drag Stage -->
+    <div id="cropStageOuter" class="flex-1 relative flex items-center justify-center p-5 overflow-hidden touch-none">
+      <div id="cropStageInner" class="relative inline-block max-w-full max-h-full touch-none">
+        <img id="cropSourceImg" src="" alt="Original Full Photo"
+          class="block max-w-full max-h-[70vh] object-contain pointer-events-none select-none rounded-sm" />
+
+        <!-- SVG Dimmed Outside Overlay + Crisp Emerald Quad Outline -->
+        <svg id="cropOverlaySvg" class="absolute inset-0 w-full h-full pointer-events-none">
+          <path id="cropDimPath" fill="rgba(0, 0, 0, 0.58)" fill-rule="evenodd" d="" />
+          <polygon id="cropQuadLine" points="" fill="rgba(16, 185, 129, 0.10)" stroke="#10b981" stroke-width="2.5" stroke-linejoin="round" />
+        </svg>
+
+        <!-- 4 Touch-Friendly Draggable Corner Handles (TL, TR, BR, BL) -->
+        <div data-corner="0" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
+          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
+            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          </div>
+        </div>
+        <div data-corner="1" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
+          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
+            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          </div>
+        </div>
+        <div data-corner="2" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
+          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
+            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          </div>
+        </div>
+        <div data-corner="3" class="crop-handle absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none z-20">
+          <div class="w-6 h-6 rounded-full bg-emerald-500/90 border-[3px] border-white shadow-lg flex items-center justify-center">
+            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <!-- Bottom Apply Button -->
+    <div class="p-4 bg-slate-900/95 border-t border-white/10">
+      <button id="btnApplyCrop" type="button"
+        class="w-full max-w-md mx-auto block py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shadow-lg active:scale-[0.98] transition">
+        Apply Crop &amp; Straighten
+      </button>
     </div>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- APPLICATION LOGIC + BACKGROUND OPENCV DOCUMENT PIPELINE               -->
+  <!-- APPLICATION LOGIC + 100% OFFLINE OPENCV DOCUMENT PIPELINE             -->
   <!-- ===================================================================== -->
   <script>
     /**
      * Global App State
      */
     const state = {
-      pages: [], // Array of page objects: { id, rawDataUrl, colorDataUrl, bwDataUrl, mode: 'color'|'bw', rotation: 0, processing: boolean, cropped: boolean }
+      pages: [], // { id, rawDataUrl, colorDataUrl, bwDataUrl, mode: 'color'|'bw', rotation: 0, processing: boolean, cropped: boolean, corners: [{x,y}x4] }
       cvReady: false,
       mediaStream: null,
       torchOn: false,
-      rescanIndex: null, // null = normal append mode; integer = replacing page at index
+      rescanIndex: null,
       processingQueue: [],
       isWorkerBusy: false,
       zoomedPageIndex: null,
       audioCtx: null,
-      geminiApiKey: localStorage.getItem('quickscan_gemini_api_key') || '',
       liveDetectTimer: null,
-      liveCorners: null // Normalized [tl, tr, br, bl] (0..1) from real-time camera preview
+      liveCorners: null, // Smoothed normalized [tl, tr, br, bl] (0..1) from live camera
+      cropEditIndex: null,
+      cropEditCorners: null
     };
 
     // DOM Element References
@@ -469,7 +513,7 @@
       state.cvReady = true;
       if (cvBadge) {
         cvBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        cvBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>AI Crop Ready</span>';
+        cvBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Auto-Crop Ready</span>';
       }
     };
 
@@ -565,6 +609,7 @@
 
     /**
      * Real-Time Genius Scan-style Document Border Detection on Live Camera Feed
+     * Accurately maps video frame coordinates onto the object-cover screen overlay.
      */
     function startLiveBorderDetection() {
       stopLiveBorderDetection();
@@ -574,6 +619,7 @@
 
       const detCanvas = document.createElement('canvas');
       const detCtx = detCanvas.getContext('2d', { willReadFrequently: true });
+      let missCount = 0;
 
       state.liveDetectTimer = setInterval(() => {
         if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) return;
@@ -581,108 +627,66 @@
 
         const vw = cameraVideo.videoWidth;
         const vh = cameraVideo.videoHeight;
-        const targetH = 300;
+        const targetH = 320;
         const targetW = Math.max(160, Math.round((vw / vh) * targetH));
         detCanvas.width = targetW;
         detCanvas.height = targetH;
         detCtx.drawImage(cameraVideo, 0, 0, targetW, targetH);
 
-        let src = null, rgb = null, hsv = null, mask = null, low = null, high = null;
-        let closeK = null, openK = null, contours = null, hierarchy = null;
-        let bestQuad = null, largestCnt = null;
-
+        let src = null;
         try {
           src = cv.imread(detCanvas);
-          rgb = new cv.Mat();
-          hsv = new cv.Mat();
-          mask = new cv.Mat();
-          cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB, 0);
-          cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV, 0);
-          low = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [0, 0, 105, 0]);
-          high = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [180, 75, 255, 255]);
-          cv.inRange(hsv, low, high, mask);
+          const detected = detectDocumentCornersOffline(src, 320);
 
-          closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
-          openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-          cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, closeK);
-          cv.morphologyEx(mask, mask, cv.MORPH_OPEN, openK);
-
-          contours = new cv.MatVector();
-          hierarchy = new cv.Mat();
-          cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-
-          const imgArea = targetW * targetH;
-          let maxArea = 0;
-
-          for (let i = 0; i < contours.size(); i++) {
-            const cnt = contours.get(i);
-            const area = cv.contourArea(cnt);
-            if (area > imgArea * 0.14 && area < imgArea * 0.92) {
-              if (area > maxArea) {
-                if (largestCnt) largestCnt.delete();
-                largestCnt = cnt.clone();
-                maxArea = area;
-              }
-              const peri = cv.arcLength(cnt, true);
-              const approx = new cv.Mat();
-              cv.approxPolyDP(cnt, approx, 0.03 * peri, true);
-              if (approx.rows === 4 && cv.isContourConvex(approx)) {
-                if (bestQuad) bestQuad.delete();
-                bestQuad = approx;
-              } else {
-                approx.delete();
-              }
+          if (detected) {
+            missCount = 0;
+            // Smooth corners slightly so the live green outline feels steady
+            if (state.liveCorners) {
+              const alpha = 0.45;
+              state.liveCorners = state.liveCorners.map((prev, i) => ({
+                x: prev.x * (1 - alpha) + detected[i].x * alpha,
+                y: prev.y * (1 - alpha) + detected[i].y * alpha
+              }));
+            } else {
+              state.liveCorners = detected;
             }
-            cnt.delete();
-          }
 
-          if (!bestQuad && largestCnt) {
-            const rect = cv.minAreaRect(largestCnt);
-            const boxPts = cv.RotatedRect.points(rect);
-            bestQuad = cv.matFromArray(4, 1, cv.CV_32SC2, [
-              Math.round(boxPts[0].x), Math.round(boxPts[0].y),
-              Math.round(boxPts[1].x), Math.round(boxPts[1].y),
-              Math.round(boxPts[2].x), Math.round(boxPts[2].y),
-              Math.round(boxPts[3].x), Math.round(boxPts[3].y)
-            ]);
-          }
-
-          if (bestQuad) {
-            const rawPts = [];
-            for (let i = 0; i < 4; i++) {
-              rawPts.push({
-                x: bestQuad.data32S[i * 2] / targetW,
-                y: bestQuad.data32S[i * 2 + 1] / targetH
-              });
-            }
-            const ordered = orderCornerPoints(rawPts);
-            state.liveCorners = ordered;
-
+            // Accurate object-cover coordinate projection from video space -> SVG screen space
             const sw = svg.clientWidth || window.innerWidth;
             const sh = svg.clientHeight || window.innerHeight;
-            poly.setAttribute('points', ordered.map(p => `${(p.x * sw).toFixed(1)},${(p.y * sh).toFixed(1)}`).join(' '));
+            const videoAspect = vw / vh;
+            const screenAspect = sw / sh;
+
+            let renderW, renderH, offsetX, offsetY;
+            if (videoAspect > screenAspect) {
+              renderH = sh;
+              renderW = sh * videoAspect;
+              offsetX = (sw - renderW) / 2;
+              offsetY = 0;
+            } else {
+              renderW = sw;
+              renderH = sw / videoAspect;
+              offsetX = 0;
+              offsetY = (sh - renderH) / 2;
+            }
+
+            poly.setAttribute('points', state.liveCorners.map(p =>
+              `${(p.x * renderW + offsetX).toFixed(1)},${(p.y * renderH + offsetY).toFixed(1)}`
+            ).join(' '));
             poly.style.opacity = '1';
           } else {
-            state.liveCorners = null;
-            poly.style.opacity = '0';
+            missCount++;
+            if (missCount >= 4) {
+              state.liveCorners = null;
+              poly.style.opacity = '0';
+            }
           }
         } catch (_) {
           // Ignore single frame error
         } finally {
           if (src) src.delete();
-          if (rgb) rgb.delete();
-          if (hsv) hsv.delete();
-          if (mask) mask.delete();
-          if (low) low.delete();
-          if (high) high.delete();
-          if (closeK) closeK.delete();
-          if (openK) openK.delete();
-          if (contours) contours.delete();
-          if (hierarchy) hierarchy.delete();
-          if (bestQuad) bestQuad.delete();
-          if (largestCnt) largestCnt.delete();
         }
-      }, 150);
+      }, 140);
     }
 
     function stopLiveBorderDetection() {
@@ -792,6 +796,7 @@
         rotation: 0,
         processing: true,
         cropped: false,
+        corners: null,
         lockedCorners: state.liveCorners ? state.liveCorners.map(p => ({ x: p.x, y: p.y })) : null
       };
 
@@ -832,6 +837,7 @@
           page.colorDataUrl = result.colorDataUrl;
           page.bwDataUrl = result.bwDataUrl;
           page.cropped = result.cropped;
+          page.corners = result.corners;
         } catch (err) {
           console.error('Processing error:', err);
         } finally {
@@ -848,87 +854,225 @@
     }
 
     /**
-     * Ask Gemini 3 Flash Vision AI for the exact 4 normalized corners (0–1000) of the document
+     * Pure-Code 100% Offline Multi-Stage Document 4-Corner Detector (Zero AI / Zero API)
+     * Evaluates candidate quadrilaterals by area, convexity, and corner angles (~90 deg).
+     * Returns normalized [tl, tr, br, bl] in 0..1 coordinates or null if no clear paper found.
      */
-    async function detectDocumentCornersWithAI(dataUrl) {
-      if (!state.geminiApiKey) return null;
-      const base64Data = dataUrl.split(',')[1];
-      if (!base64Data) return null;
-
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`;
-      const payload = {
-        contents: [{
-          role: 'user',
-          parts: [
-            {
-              text: 'Locate the 4 exact outer corners of the main paper document in this image. Exclude any desk, table, keyboard, cloth, ruler, or background. Return normalized coordinates from 0 to 1000 for top-left (tl), top-right (tr), bottom-right (br), and bottom-left (bl).'
-            },
-            {
-              inlineData: {
-                mimeType: 'image/jpeg',
-                data: base64Data
-              }
-            }
-          ]
-        }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: {
-              tl: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] },
-              tr: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] },
-              br: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] },
-              bl: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] }
-            },
-            required: ['tl', 'tr', 'br', 'bl']
-          }
-        }
-      };
+    function detectDocumentCornersOffline(srcMat, targetDetectHeight = 600) {
+      let resized = null, gray = null, blurred = null, rgbMat = null, hsvMat = null;
+      let paperMask = null, lowWhite = null, highWhite = null;
+      let closeK = null, openK = null, dilateK = null;
 
       try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) return null;
-        const result = await res.json();
-        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) return null;
-        const parsed = JSON.parse(text);
-        if (parsed.tl && parsed.tr && parsed.br && parsed.bl) {
-          return parsed;
+        const ratio = srcMat.rows / targetDetectHeight;
+        const detectWidth = Math.max(120, Math.round(srcMat.cols / ratio));
+        const detectHeight = Math.max(120, Math.round(targetDetectHeight));
+
+        resized = new cv.Mat();
+        cv.resize(srcMat, resized, new cv.Size(detectWidth, detectHeight), 0, 0, cv.INTER_AREA);
+
+        gray = new cv.Mat();
+        cv.cvtColor(resized, gray, cv.COLOR_RGBA2GRAY, 0);
+
+        blurred = new cv.Mat();
+        cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+
+        const imgArea = detectWidth * detectHeight;
+
+        // Score a 4-point quad: checks area bounds, convexity, and rejects wildly distorted shapes
+        const scoreQuad = (pts) => {
+          const ordered = orderCornerPoints(pts);
+          const [tl, tr, br, bl] = ordered;
+
+          const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+          const botW = Math.hypot(br.x - bl.x, br.y - bl.y);
+          const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+          const rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
+
+          if (Math.min(topW, botW, leftH, rightH) < Math.min(detectWidth, detectHeight) * 0.18) {
+            return { score: 0, ordered };
+          }
+
+          // Compute polygon area via Shoelace formula
+          const area = 0.5 * Math.abs(
+            (tl.x * tr.y + tr.x * br.y + br.x * bl.y + bl.x * tl.y) -
+            (tl.y * tr.x + tr.y * br.x + br.y * bl.x + bl.y * tl.x)
+          );
+          const areaRatio = area / imgArea;
+          if (areaRatio < 0.12 || areaRatio > 0.94) return { score: 0, ordered };
+
+          // Check cosine of all 4 interior angles (reject sharp triangles / spikes < 45 deg or > 135 deg)
+          const angleCos = (p0, p1, p2) => {
+            const dx1 = p0.x - p1.x, dy1 = p0.y - p1.y;
+            const dx2 = p2.x - p1.x, dy2 = p2.y - p1.y;
+            const denom = Math.hypot(dx1, dy1) * Math.hypot(dx2, dy2) || 1;
+            return Math.abs((dx1 * dx2 + dy1 * dy2) / denom);
+          };
+          const maxCos = Math.max(
+            angleCos(bl, tl, tr),
+            angleCos(tl, tr, br),
+            angleCos(tr, br, bl),
+            angleCos(br, bl, tl)
+          );
+          if (maxCos > 0.65) return { score: 0, ordered };
+
+          // Higher score for larger, cleaner rectangular documents
+          const rectangularity = 1 - maxCos * 0.5;
+          return { score: areaRatio * rectangularity, ordered };
+        };
+
+        const extractBestFromBinary = (binaryMat, allowMinAreaRect = false) => {
+          const contours = new cv.MatVector();
+          const hierarchy = new cv.Mat();
+          cv.findContours(binaryMat, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+          let bestResult = { score: 0, ordered: null };
+          let largestCnt = null;
+          let largestArea = 0;
+
+          for (let i = 0; i < contours.size(); i++) {
+            const cnt = contours.get(i);
+            const area = cv.contourArea(cnt);
+            if (area > imgArea * 0.12 && area < imgArea * 0.94) {
+              if (area > largestArea) {
+                if (largestCnt) largestCnt.delete();
+                largestCnt = cnt.clone();
+                largestArea = area;
+              }
+
+              // Use convex hull first to bridge small notches, shadows, or fingers on the paper edge
+              const hull = new cv.Mat();
+              cv.convexHull(cnt, hull, false, true);
+              const peri = cv.arcLength(hull, true);
+
+              // Try progressive epsilon tolerances to cleanly snap to 4 corners
+              for (const eps of [0.02, 0.03, 0.045, 0.06]) {
+                const approx = new cv.Mat();
+                cv.approxPolyDP(hull, approx, eps * peri, true);
+                if (approx.rows === 4 && cv.isContourConvex(approx)) {
+                  const pts = [];
+                  for (let k = 0; k < 4; k++) {
+                    pts.push({ x: approx.data32S[k * 2], y: approx.data32S[k * 2 + 1] });
+                  }
+                  const res = scoreQuad(pts);
+                  if (res.score > bestResult.score) {
+                    bestResult = res;
+                  }
+                  approx.delete();
+                  break;
+                }
+                approx.delete();
+              }
+              hull.delete();
+            }
+            cnt.delete();
+          }
+
+          if (!bestResult.ordered && allowMinAreaRect && largestCnt) {
+            const rect = cv.minAreaRect(largestCnt);
+            const boxPts = cv.RotatedRect.points(rect);
+            const pts = boxPts.map(p => ({ x: p.x, y: p.y }));
+            const res = scoreQuad(pts);
+            if (res.score > 0) bestResult = res;
+          }
+
+          if (largestCnt) largestCnt.delete();
+          contours.delete();
+          hierarchy.delete();
+          return bestResult;
+        };
+
+        closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11));
+        openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
+        dilateK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+
+        let globalBest = { score: 0, ordered: null };
+
+        // PASS 1: HSV White / Light-Gray Paper Mask (separates paper from desks, cloth, keyboards, folders)
+        rgbMat = new cv.Mat();
+        hsvMat = new cv.Mat();
+        paperMask = new cv.Mat();
+        cv.cvtColor(resized, rgbMat, cv.COLOR_RGBA2RGB, 0);
+        cv.cvtColor(rgbMat, hsvMat, cv.COLOR_RGB2HSV, 0);
+        lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 100, 0]);
+        highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 75, 255, 255]);
+        cv.inRange(hsvMat, lowWhite, highWhite, paperMask);
+        cv.morphologyEx(paperMask, paperMask, cv.MORPH_CLOSE, closeK);
+        cv.morphologyEx(paperMask, paperMask, cv.MORPH_OPEN, openK);
+        const pass1 = extractBestFromBinary(paperMask, true);
+        if (pass1.score > globalBest.score) globalBest = pass1;
+
+        // PASS 2: Strong Multi-Threshold Canny Edge Detection (works even on light/white desks)
+        if (globalBest.score < 0.25) {
+          const edged = new cv.Mat();
+          cv.Canny(blurred, edged, 40, 130);
+          cv.dilate(edged, edged, dilateK);
+          cv.morphologyEx(edged, edged, cv.MORPH_CLOSE, closeK);
+          const pass2 = extractBestFromBinary(edged, false);
+          if (pass2.score > globalBest.score) globalBest = pass2;
+          edged.delete();
         }
+
+        // PASS 3: Otsu Bright-Paper Thresholding (fallback for uneven indoor lighting)
+        if (globalBest.score < 0.20) {
+          const threshOtsu = new cv.Mat();
+          cv.threshold(blurred, threshOtsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+          cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_CLOSE, closeK);
+          cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_OPEN, openK);
+          const pass3 = extractBestFromBinary(threshOtsu, true);
+          if (pass3.score > globalBest.score) globalBest = pass3;
+          threshOtsu.delete();
+        }
+
+        if (!globalBest.ordered) return null;
+
+        // Return normalized 0..1 coordinates
+        return globalBest.ordered.map(p => ({
+          x: Math.max(0, Math.min(1, p.x / detectWidth)),
+          y: Math.max(0, Math.min(1, p.y / detectHeight))
+        }));
       } catch (err) {
-        console.warn('Gemini AI corner detection fallback to OpenCV:', err);
+        console.warn('Offline corner detection error:', err);
+        return null;
+      } finally {
+        if (resized) resized.delete();
+        if (gray) gray.delete();
+        if (blurred) blurred.delete();
+        if (rgbMat) rgbMat.delete();
+        if (hsvMat) hsvMat.delete();
+        if (paperMask) paperMask.delete();
+        if (lowWhite) lowWhite.delete();
+        if (highWhite) highWhite.delete();
+        if (closeK) closeK.delete();
+        if (openK) openK.delete();
+        if (dilateK) dilateK.delete();
       }
-      return null;
     }
 
     /**
-     * Core Computer Vision Pipeline (Live-Locked Corners + AI Vision 4-Point Detection + OpenCV Fallback + Perspective Correction + Dewarp/Illumination Cleanup)
+     * Core 100% Offline Computer Vision Pipeline:
+     * Auto 4-Corner Detection (or Manual/Live Corners) -> Perspective Correction -> Shadow Removal & Enhancement
      */
-    async function autoCropAndEnhanceDocument(dataUrl, lockedCorners = null) {
-      // Run Gemini Vision AI corner detection if no live-locked corners and API key is configured
-      const aiCorners = (!lockedCorners && state.geminiApiKey) ? await detectDocumentCornersWithAI(dataUrl) : null;
-
+    async function autoCropAndEnhanceDocument(dataUrl, customCorners = null, isManual = false) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
           // If OpenCV isn't loaded yet, gracefully fall back to canvas enhancement
           if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) {
-            fallbackCanvasEnhance(dataUrl).then(resolve).catch(reject);
+            fallbackCanvasEnhance(dataUrl).then(res => resolve({
+              ...res,
+              corners: customCorners || [
+                { x: 0.06, y: 0.06 }, { x: 0.94, y: 0.06 },
+                { x: 0.94, y: 0.94 }, { x: 0.06, y: 0.94 }
+              ]
+            })).catch(reject);
             return;
           }
 
-          let src = null, resized = null, gray = null, blurred = null;
-          let contours = null, hierarchy = null, bestApprox = null;
-          let warped = null, dstColor = null, dstGray = null, dstBW = null;
-          let bgNorm = null, bgBlur = null, divided = null;
+          let src = null, warped = null, dstColor = null, dstGray = null, dstBW = null;
+          let bgBlur = null, divided = null;
 
           try {
-            // Draw image onto temporary canvas
             const tempCanvas = document.createElement('canvas');
             tempCanvas.width = img.width;
             tempCanvas.height = img.height;
@@ -937,168 +1081,34 @@
 
             src = cv.imread(tempCanvas);
 
-            // Resize copy for fast, reliable edge & document detection (height = 600px)
-            const detectHeight = 600;
-            const ratio = src.rows / detectHeight;
-            const detectWidth = Math.round(src.cols / ratio);
-            resized = new cv.Mat();
-            cv.resize(src, resized, new cv.Size(detectWidth, detectHeight), 0, 0, cv.INTER_AREA);
-
-            gray = new cv.Mat();
-            cv.cvtColor(resized, gray, cv.COLOR_RGBA2GRAY, 0);
-
-            blurred = new cv.Mat();
-            cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
-
-            // Helper to scan a binary edge/mask image for the best 4-corner document contour
-            const findBestQuad = (binaryMat, minAreaRatio, allowMinAreaRect = false) => {
-              const localContours = new cv.MatVector();
-              const localHierarchy = new cv.Mat();
-              cv.findContours(binaryMat, localContours, localHierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-
-              const imgArea = detectWidth * detectHeight;
-              const minArea = imgArea * minAreaRatio;
-              const maxArea = imgArea * 0.90;
-              let maxScore = 0;
-              let foundQuad = null;
-              let largestCnt = null;
-              let largestArea = 0;
-
-              for (let i = 0; i < localContours.size(); i++) {
-                const cnt = localContours.get(i);
-                const area = cv.contourArea(cnt);
-                if (area > minArea && area < maxArea) {
-                  if (area > largestArea) {
-                    if (largestCnt) largestCnt.delete();
-                    largestCnt = cnt.clone();
-                    largestArea = area;
-                  }
-                  const peri = cv.arcLength(cnt, true);
-                  const approx = new cv.Mat();
-                  cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
-
-                  if (approx.rows === 4 && cv.isContourConvex(approx)) {
-                    if (area > maxScore) {
-                      if (foundQuad) foundQuad.delete();
-                      foundQuad = approx;
-                      maxScore = area;
-                    } else {
-                      approx.delete();
-                    }
-                  } else {
-                    approx.delete();
-                  }
-                }
-                cnt.delete();
-              }
-
-              // Only use minAreaRect when coming from the clean white-paper mask
-              if (!foundQuad && allowMinAreaRect && largestCnt) {
-                const rect = cv.minAreaRect(largestCnt);
-                const boxPts = cv.RotatedRect.points(rect);
-                foundQuad = cv.matFromArray(4, 1, cv.CV_32SC2, [
-                  Math.round(boxPts[0].x), Math.round(boxPts[0].y),
-                  Math.round(boxPts[1].x), Math.round(boxPts[1].y),
-                  Math.round(boxPts[2].x), Math.round(boxPts[2].y),
-                  Math.round(boxPts[3].x), Math.round(boxPts[3].y)
-                ]);
-              }
-
-              if (largestCnt) largestCnt.delete();
-              localContours.delete();
-              localHierarchy.delete();
-              return foundQuad;
-            };
-
-            const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11));
-            const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
-
-            // PASS 1 (BEST FOR COLORED/DARK BACKGROUNDS): White/Gray Paper Segmentation via HSV
-            // Handles shadowed white paper (low saturation S <= 75, moderate-to-high brightness V >= 100)
-            const rgbMat = new cv.Mat();
-            const hsvMat = new cv.Mat();
-            const paperMask = new cv.Mat();
-            cv.cvtColor(resized, rgbMat, cv.COLOR_RGBA2RGB, 0);
-            cv.cvtColor(rgbMat, hsvMat, cv.COLOR_RGB2HSV, 0);
-            const lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 100, 0]);
-            const highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 75, 255, 255]);
-            cv.inRange(hsvMat, lowWhite, highWhite, paperMask);
-            cv.morphologyEx(paperMask, paperMask, cv.MORPH_CLOSE, closeK);
-            cv.morphologyEx(paperMask, paperMask, cv.MORPH_OPEN, openK);
-            bestApprox = findBestQuad(paperMask, 0.14, true);
-            lowWhite.delete();
-            highWhite.delete();
-            paperMask.delete();
-            hsvMat.delete();
-            rgbMat.delete();
-
-            // PASS 2: Canny Edge Detection (strictly 4-corner convex)
-            if (!bestApprox) {
-              const edged1 = new cv.Mat();
-              cv.Canny(blurred, edged1, 50, 150);
-              const dilateK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-              cv.dilate(edged1, edged1, dilateK);
-              bestApprox = findBestQuad(edged1, 0.16, false);
-              dilateK.delete();
-              edged1.delete();
-            }
-
-            // PASS 3: Otsu Bright-Paper Thresholding
-            if (!bestApprox) {
-              const threshOtsu = new cv.Mat();
-              cv.threshold(blurred, threshOtsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-              cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_CLOSE, closeK);
-              cv.morphologyEx(threshOtsu, threshOtsu, cv.MORPH_OPEN, openK);
-              bestApprox = findBestQuad(threshOtsu, 0.16, true);
-              threshOtsu.delete();
-            }
-
-            closeK.delete();
-            openK.delete();
+            // Use manual/live-locked corners if given, otherwise run pure offline multi-stage corner detection
+            const detectedNormalized = (customCorners && customCorners.length === 4)
+              ? customCorners
+              : detectDocumentCornersOffline(src, 600);
 
             let croppedSuccess = false;
-            let ordered = null;
+            const finalNormalizedCorners = detectedNormalized || [
+              { x: 0.04, y: 0.04 }, { x: 0.96, y: 0.04 },
+              { x: 0.96, y: 0.96 }, { x: 0.04, y: 0.96 }
+            ];
 
-            if (lockedCorners && lockedCorners.length === 4) {
-              // Use the exact green border locked on the live camera screen!
-              ordered = lockedCorners.map(p => ({
+            if (detectedNormalized) {
+              let [tl, tr, br, bl] = detectedNormalized.map(p => ({
                 x: Math.max(0, Math.min(src.cols - 1, p.x * src.cols)),
                 y: Math.max(0, Math.min(src.rows - 1, p.y * src.rows))
               }));
-            } else if (aiCorners) {
-              // Convert normalized 0-1000 AI coordinates to full-resolution pixel coordinates
-              ordered = [
-                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.tl.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.tl.y / 1000) * src.rows)) },
-                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.tr.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.tr.y / 1000) * src.rows)) },
-                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.br.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.br.y / 1000) * src.rows)) },
-                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.bl.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.bl.y / 1000) * src.rows)) }
-              ];
-            } else if (bestApprox) {
-              // Extract 4 corners and scale back to original high-res coordinates
-              const pts = [];
-              for (let i = 0; i < 4; i++) {
-                pts.push({
-                  x: Math.max(0, Math.min(src.cols - 1, bestApprox.data32S[i * 2] * ratio)),
-                  y: Math.max(0, Math.min(src.rows - 1, bestApprox.data32S[i * 2 + 1] * ratio))
+
+              // Only apply subtle 0.8% border trim on automatic detection (keep exact user corners for manual crop)
+              if (!isManual) {
+                const cx = (tl.x + tr.x + br.x + bl.x) / 4;
+                const cy = (tl.y + tr.y + br.y + bl.y) / 4;
+                const inset = 0.008;
+                const pullIn = (p) => ({
+                  x: p.x + (cx - p.x) * inset,
+                  y: p.y + (cy - p.y) * inset
                 });
+                tl = pullIn(tl); tr = pullIn(tr); br = pullIn(br); bl = pullIn(bl);
               }
-
-              // Order points: [top-left, top-right, bottom-right, bottom-left]
-              ordered = orderCornerPoints(pts);
-            }
-
-            if (ordered) {
-              let [tl, tr, br, bl] = ordered;
-
-              // Subtle 1% inset toward center to shave off any thin background border
-              const cx = (tl.x + tr.x + br.x + bl.x) / 4;
-              const cy = (tl.y + tr.y + br.y + bl.y) / 4;
-              const inset = 0.01;
-              const pullIn = (p) => ({
-                x: p.x + (cx - p.x) * inset,
-                y: p.y + (cy - p.y) * inset
-              });
-              tl = pullIn(tl); tr = pullIn(tr); br = pullIn(br); bl = pullIn(bl);
 
               const widthTop = Math.hypot(tr.x - tl.x, tr.y - tl.y);
               const widthBottom = Math.hypot(br.x - bl.x, br.y - bl.y);
@@ -1108,7 +1118,7 @@
               const heightRight = Math.hypot(br.x - tr.x, br.y - tr.y);
               const maxHeight = Math.max(Math.round(heightLeft), Math.round(heightRight));
 
-              if (maxWidth > 200 && maxHeight > 200) {
+              if (maxWidth > 180 && maxHeight > 180) {
                 const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
                   tl.x, tl.y,
                   tr.x, tr.y,
@@ -1124,7 +1134,7 @@
 
                 const M = cv.getPerspectiveTransform(srcTri, dstTri);
                 warped = new cv.Mat();
-                // Perspective Correction & De-skew into a perfectly flat rectangle
+                // Perspective Correction & Straightening into a flat rectangular page
                 cv.warpPerspective(src, warped, M, new cv.Size(maxWidth, maxHeight), cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
 
                 srcTri.delete();
@@ -1134,15 +1144,14 @@
               }
             }
 
-            // Use warped document if found, otherwise full frame
             const workingMat = croppedSuccess ? warped : src;
 
-            // Convert to grayscale for Illumination Normalization (removes shadows & uneven lighting)
+            // Grayscale + Background Illumination Normalization (removes shadows & uneven lighting)
             dstGray = new cv.Mat();
             cv.cvtColor(workingMat, dstGray, cv.COLOR_RGBA2GRAY, 0);
             const kSize = Math.max(21, (Math.round(Math.min(workingMat.cols, workingMat.rows) / 15) | 1));
 
-            // 1. High-Contrast Crisp B&W Document
+            // 1. Crisp B&W Document
             bgBlur = new cv.Mat();
             divided = new cv.Mat();
             dstBW = new cv.Mat();
@@ -1153,7 +1162,7 @@
             cv.imshow(bwCanvas, dstBW);
             const bwDataUrl = bwCanvas.toDataURL('image/jpeg', 0.84);
 
-            // 2. Magic Color Document Enhancement (removes gray shadows while keeping stamps & photos vivid)
+            // 2. Magic Color Document (white clean paper + vivid stamps, ink & photos)
             dstColor = new cv.Mat();
             const channels = new cv.MatVector();
             const bgColorBlur = new cv.Mat();
@@ -1178,24 +1187,17 @@
             resolve({
               colorDataUrl,
               bwDataUrl,
-              cropped: croppedSuccess
+              cropped: croppedSuccess,
+              corners: finalNormalizedCorners
             });
           } catch (e) {
             reject(e);
           } finally {
-            // Free all OpenCV WASM heap memory
             if (src) src.delete();
-            if (resized) resized.delete();
-            if (gray) gray.delete();
-            if (blurred) blurred.delete();
-            if (contours) contours.delete();
-            if (hierarchy) hierarchy.delete();
-            if (bestApprox) bestApprox.delete();
             if (warped) warped.delete();
             if (dstColor) dstColor.delete();
             if (dstGray) dstGray.delete();
             if (dstBW) dstBW.delete();
-            if (bgNorm) bgNorm.delete();
             if (bgBlur) bgBlur.delete();
             if (divided) divided.delete();
           }
@@ -1331,21 +1333,21 @@
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                   </svg>
-                  <span class="text-xs font-bold text-slate-700">Auto-Straightening...</span>
-                </div>
-              ` : ''}
+            <!-- Card Action Footer: Crop Corners, Rescan, Rotate, Filter Toggle -->
+            <div class="p-2.5 bg-white border-t border-slate-100 grid grid-cols-4 gap-1.5">
+              <!-- Manual 4-Corner Crop / Adjust Button -->
+              <button type="button" onclick="openCropModal(${index})"
+                class="py-2 px-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] flex items-center justify-center gap-1 active:scale-95 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 3v14h14M3 7h14v14" />
+                </svg>
+                <span>Crop</span>
+              </button>
 
-              <span class="opacity-0 group-hover:opacity-100 transition absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-medium">
-                Tap to inspect
-              </span>
-            </div>
-
-            <!-- Card Action Footer: Rescan, Rotate, Filter Toggle -->
-            <div class="p-2.5 bg-white border-t border-slate-100 grid grid-cols-3 gap-1.5">
               <!-- Prominent In-Place Rescan Button -->
               <button type="button" onclick="openCamera(${index})"
-                class="col-span-1 py-2 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                class="py-2 px-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] flex items-center justify-center gap-1 active:scale-95 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
                 <span>Rescan</span>
@@ -1353,8 +1355,8 @@
 
               <!-- Rotate 90 deg -->
               <button type="button" onclick="rotatePage(${index})"
-                class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1 active:scale-95 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                class="py-2 px-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] flex items-center justify-center gap-1 active:scale-95 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-9-9c2.52 0 4.93 1 6.74 2.74L21 8m0-5v5h-5" />
                 </svg>
                 <span>Rotate</span>
@@ -1362,8 +1364,8 @@
 
               <!-- Filter Toggle: Color <-> B&W -->
               <button type="button" onclick="togglePageFilter(${index})"
-                class="py-2 px-2 rounded-xl ${page.mode === 'bw' ? 'bg-slate-800 text-white' : 'bg-blue-50 text-blue-700'} font-semibold text-xs flex items-center justify-center gap-1 active:scale-95 transition">
-                <span>${page.mode === 'bw' ? 'B&W Crisp' : 'Color'}</span>
+                class="py-2 px-1.5 rounded-xl ${page.mode === 'bw' ? 'bg-slate-800 text-white' : 'bg-blue-50 text-blue-700'} font-semibold text-[11px] flex items-center justify-center active:scale-95 transition">
+                <span>${page.mode === 'bw' ? 'B&W' : 'Color'}</span>
               </button>
             </div>
           </article>
@@ -1423,6 +1425,174 @@
       document.getElementById('zoomModal').classList.add('hidden');
       if (state.zoomedPageIndex !== null) {
         openCamera(state.zoomedPageIndex);
+      }
+    });
+
+    document.getElementById('btnZoomCrop').addEventListener('click', () => {
+      document.getElementById('zoomModal').classList.add('hidden');
+      if (state.zoomedPageIndex !== null) {
+        openCropModal(state.zoomedPageIndex);
+      }
+    });
+
+    /**
+     * Interactive 4-Corner Manual Crop Editor (Touch & Mouse Drag on Full Original Photo)
+     */
+    const cropModal = document.getElementById('cropModal');
+    const cropSourceImg = document.getElementById('cropSourceImg');
+    const cropStageInner = document.getElementById('cropStageInner');
+    const cropDimPath = document.getElementById('cropDimPath');
+    const cropQuadLine = document.getElementById('cropQuadLine');
+    const cropHandles = Array.from(document.querySelectorAll('.crop-handle'));
+
+    function renderCropOverlay() {
+      if (!state.cropEditCorners) return;
+      const w = cropSourceImg.clientWidth;
+      const h = cropSourceImg.clientHeight;
+      if (!w || !h) return;
+
+      const pts = state.cropEditCorners.map(p => ({ x: p.x * w, y: p.y * h }));
+
+      // Position the 4 draggable corner handles
+      cropHandles.forEach((handle, i) => {
+        handle.style.left = `${pts[i].x}px`;
+        handle.style.top = `${pts[i].y}px`;
+      });
+
+      // Draw crisp emerald polygon outline
+      cropQuadLine.setAttribute('points', pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+
+      // Dim everything outside the selected 4-corner quad using even-odd SVG path
+      const outer = `M 0 0 H ${w} V ${h} H 0 Z`;
+      const inner = `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y} L ${pts[2].x} ${pts[2].y} L ${pts[3].x} ${pts[3].y} Z`;
+      cropDimPath.setAttribute('d', `${outer} ${inner}`);
+    }
+
+    window.openCropModal = function (index) {
+      const page = state.pages[index];
+      if (!page) return;
+      state.cropEditIndex = index;
+      state.cropEditCorners = (page.corners && page.corners.length === 4)
+        ? page.corners.map(p => ({ x: p.x, y: p.y }))
+        : [
+            { x: 0.06, y: 0.06 }, { x: 0.94, y: 0.06 },
+            { x: 0.94, y: 0.94 }, { x: 0.06, y: 0.94 }
+          ];
+
+      document.getElementById('cropModalTitle').textContent = `Adjust Corners • Page ${index + 1}`;
+      cropModal.classList.remove('hidden');
+
+      cropSourceImg.onload = () => {
+        requestAnimationFrame(renderCropOverlay);
+      };
+      cropSourceImg.src = page.rawDataUrl;
+      if (cropSourceImg.complete) {
+        requestAnimationFrame(renderCropOverlay);
+      }
+    };
+
+    window.addEventListener('resize', () => {
+      if (!cropModal.classList.contains('hidden')) {
+        renderCropOverlay();
+      }
+    });
+
+    // Bind smooth pointer drag events to all 4 corner handles
+    cropHandles.forEach((handle) => {
+      const cornerIdx = Number(handle.dataset.corner);
+      let dragging = false;
+
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true;
+        handle.setPointerCapture(e.pointerId);
+      });
+
+      handle.addEventListener('pointermove', (e) => {
+        if (!dragging || !state.cropEditCorners) return;
+        e.preventDefault();
+        const rect = cropSourceImg.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        state.cropEditCorners[cornerIdx] = { x: nx, y: ny };
+        renderCropOverlay();
+      });
+
+      const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        if (handle.hasPointerCapture(e.pointerId)) {
+          handle.releasePointerCapture(e.pointerId);
+        }
+      };
+      handle.addEventListener('pointerup', endDrag);
+      handle.addEventListener('pointercancel', endDrag);
+    });
+
+    document.getElementById('btnCancelCrop').addEventListener('click', () => {
+      cropModal.classList.add('hidden');
+      state.cropEditIndex = null;
+    });
+
+    document.getElementById('btnCropFull').addEventListener('click', () => {
+      state.cropEditCorners = [
+        { x: 0.01, y: 0.01 }, { x: 0.99, y: 0.01 },
+        { x: 0.99, y: 0.99 }, { x: 0.01, y: 0.99 }
+      ];
+      renderCropOverlay();
+    });
+
+    document.getElementById('btnCropAuto').addEventListener('click', () => {
+      if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) {
+        showToast('Scanner engine still loading...', 'warning');
+        return;
+      }
+      const c = document.createElement('canvas');
+      c.width = cropSourceImg.naturalWidth;
+      c.height = cropSourceImg.naturalHeight;
+      c.getContext('2d').drawImage(cropSourceImg, 0, 0);
+      const mat = cv.imread(c);
+      const detected = detectDocumentCornersOffline(mat, 600);
+      mat.delete();
+
+      if (detected) {
+        state.cropEditCorners = detected;
+        renderCropOverlay();
+        showToast('4 corners detected automatically!', 'success');
+      } else {
+        showToast('Could not auto-detect edges. Drag corners manually.', 'info');
+      }
+    });
+
+    document.getElementById('btnApplyCrop').addEventListener('click', async () => {
+      const idx = state.cropEditIndex;
+      const page = state.pages[idx];
+      if (!page || !state.cropEditCorners) return;
+
+      const btn = document.getElementById('btnApplyCrop');
+      const prevText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Straightening...';
+
+      try {
+        const orderedCorners = orderCornerPoints(state.cropEditCorners);
+        const result = await autoCropAndEnhanceDocument(page.rawDataUrl, orderedCorners, true);
+        page.colorDataUrl = result.colorDataUrl;
+        page.bwDataUrl = result.bwDataUrl;
+        page.cropped = result.cropped;
+        page.corners = orderedCorners;
+        cropModal.classList.add('hidden');
+        state.cropEditIndex = null;
+        renderReviewGrid();
+        showToast(`Page ${idx + 1} cropped & straightened!`, 'success');
+      } catch (err) {
+        console.error('Manual crop error:', err);
+        showToast('Failed to crop page', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevText;
       }
     });
 
@@ -1690,35 +1860,6 @@
 
     document.getElementById('btnShareWhatsApp').addEventListener('click', handleWhatsAppShare);
     document.getElementById('btnDownloadPdf').addEventListener('click', handleDownloadPdf);
-
-    // AI Settings Modal Events
-    const settingsModal = document.getElementById('settingsModal');
-    const apiKeyInput = document.getElementById('geminiApiKeyInput');
-    document.getElementById('btnOpenSettings').addEventListener('click', () => {
-      apiKeyInput.value = state.geminiApiKey;
-      settingsModal.classList.remove('hidden');
-    });
-    document.getElementById('btnCloseSettings').addEventListener('click', () => {
-      settingsModal.classList.add('hidden');
-    });
-    document.getElementById('btnSaveApiKey').addEventListener('click', () => {
-      const key = apiKeyInput.value.trim();
-      state.geminiApiKey = key;
-      if (key) {
-        localStorage.setItem('quickscan_gemini_api_key', key);
-        showToast('Gemini AI Auto-Crop enabled!', 'success');
-      } else {
-        localStorage.removeItem('quickscan_gemini_api_key');
-        showToast('Switched to offline OpenCV mode', 'info');
-      }
-      settingsModal.classList.add('hidden');
-    });
-    document.getElementById('btnClearApiKey').addEventListener('click', () => {
-      apiKeyInput.value = '';
-      state.geminiApiKey = '';
-      localStorage.removeItem('quickscan_gemini_api_key');
-      showToast('API Key cleared', 'info');
-    });
   </script>
 
   <!-- Load OpenCV.js asynchronously so the UI launches immediately -->
