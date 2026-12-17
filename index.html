@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:54 PM IST
+      Version: 2026-12-17 03:56 PM IST
     </div>
   </section>
 
@@ -693,15 +693,6 @@
       state.liveCorners = null;
       const poly = document.getElementById('liveDetectPolygon');
       if (poly) poly.style.opacity = '0';
-    }
-    }
-
-    function stopCameraStream() {
-      if (state.mediaStream) {
-        state.mediaStream.getTracks().forEach(t => t.stop());
-        state.mediaStream = null;
-      }
-      state.torchOn = false;
     }
 
     async function toggleTorch() {
