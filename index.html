@@ -1,17 +1,216 @@
-<!-- ... existing code ... -->
-    <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 05:06 PM IST
-    </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>QuickScan Pro — High-Speed PLI Document Scanner</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- jsPDF for Single-PDF Compilation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @keyframes shutterFlashAnim {
+      0% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+    .shutter-flash {
+      animation: shutterFlashAnim 240ms ease-out forwards;
+    }
+
+    @keyframes toastSlideIn {
+      0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .toast-enter {
+      animation: toastSlideIn 180ms ease-out forwards;
+    }
+
+    /* Prevent accidental scrolling while dragging crop handles */
+    .touch-none-strict {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* A4 Frame Guide shadow mask outside the scan box */
+    .a4-guide-mask {
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] w-[92%] max-w-sm flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: HOME SCREEN                                                   -->
+  <!-- ===================================================================== -->
+  <section id="viewHome" class="flex-1 flex flex-col justify-between max-w-lg w-full mx-auto px-5 py-6">
+    <!-- Top Header -->
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a2 2 0 012-2h2M4 17v2a2 2 0 002 2h2m8-18h2a2 2 0 012 2v2m-4 14h2a2 2 0 002-2v-2M7 12h10" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">QuickScan Pro</h1>
+          <p class="text-xs text-slate-500 font-medium">PLI / RPLI High-Speed Scanner</p>
+        </div>
+      </div>
+
+      <!-- Offline OpenCV Status Pill -->
+      <div id="cvStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
+        <span id="cvStatusDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        <span id="cvStatusText">Loading Scanner...</span>
+      </div>
+    </header>
+
+    <!-- Main Center Action Card -->
+    <main class="my-auto py-8 flex flex-col items-center text-center">
+      <div class="w-full bg-white rounded-3xl p-7 shadow-xl shadow-slate-200/70 border border-slate-100 flex flex-col items-center">
+        <button id="btnStartScan" type="button"
+          class="group relative w-44 h-44 rounded-full bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-700 text-white shadow-2xl shadow-blue-600/35 flex flex-col items-center justify-center gap-2 active:scale-95 transition-transform duration-150 focus:outline-none">
+          <span class="absolute inset-2 rounded-full border-2 border-white/25 pointer-events-none"></span>
+          <svg class="w-14 h-14 drop-shadow-sm group-hover:scale-105 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+          <span class="text-base font-extrabold tracking-wide">SCAN NOW</span>
+        </button>
+
+        <h2 class="mt-6 text-xl font-extrabold text-slate-900">Rapid Batch A4 Scanner</h2>
+        <p class="mt-2 text-sm text-slate-500 leading-relaxed max-w-xs">
+          100% offline auto-crop for beige tables &amp; booklet spreads. Snap 8–20 pages non-stop, inspect, and share as a single PDF to WhatsApp.
+        </p>
+
+        <!-- Resume Draft Button (visible only if pages exist) -->
+        <button id="btnResumeDraft" type="button"
+          class="hidden mt-5 w-full py-3 px-4 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-sm border border-blue-200 flex items-center justify-center gap-2 active:scale-98 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span id="resumeDraftLabel">Resume Current Batch (0 Pages)</span>
+        </button>
+      </div>
+
+      <!-- Feature Highlights -->
+      <div class="grid grid-cols-3 gap-2.5 w-full mt-5">
+        <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm text-center">
+          <div class="text-blue-600 font-extrabold text-sm">A4 + Booklet</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Fold-crease guard</div>
+        </div>
+        <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm text-center">
+          <div class="text-emerald-600 font-extrabold text-sm">Neutral White</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">No yellow tint</div>
+        </div>
+        <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm text-center">
+          <div class="text-indigo-600 font-extrabold text-sm">100% Offline</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">No API needed</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Version Badge -->
+    <footer class="text-center pb-1">
+      <div id="appVersionBadge" class="text-[11px] font-semibold text-slate-400">
+        Version: 2026-12-17 05:10 PM IST
+      </div>
+    </footer>
   </section>
-<!-- ... existing code ... -->
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: FULL-SCREEN CONTINUOUS LIVE CAMERA                            -->
+  <!-- ===================================================================== -->
+  <section id="viewCamera" class="hidden fixed inset-0 z-40 bg-black flex flex-col justify-between overflow-hidden">
+    <!-- Live Camera Feed -->
+    <video id="cameraVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
+
+    <!-- Shutter Flash Overlay -->
+    <div id="shutterFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 z-30"></div>
+
+    <!-- Centered A4 Scan Area Guide Box (Only this area is captured & cropped) -->
+    <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-5 pt-16 pb-44">
+      <div id="a4GuideBox" class="relative h-full max-h-full aspect-[1/1.414] max-w-full rounded-2xl border-2 border-white/55 a4-guide-mask">
+        <!-- Subtle corner L-brackets -->
+        <span class="absolute -top-0.5 -left-0.5 w-7 h-7 border-t-4 border-l-4 border-white rounded-tl-xl"></span>
+        <span class="absolute -top-0.5 -right-0.5 w-7 h-7 border-t-4 border-r-4 border-white rounded-tr-xl"></span>
+        <span class="absolute -bottom-0.5 -left-0.5 w-7 h-7 border-b-4 border-l-4 border-white rounded-bl-xl"></span>
+        <span class="absolute -bottom-0.5 -right-0.5 w-7 h-7 border-b-4 border-r-4 border-white rounded-br-xl"></span>
+        <div class="absolute -top-7 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-black/60 text-white/90 text-[11px] font-bold tracking-wide whitespace-nowrap backdrop-blur-sm">
+          Scan Area (A4)
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Live Detection / Locked 4-Corner SVG Overlay -->
+    <svg id="liveDetectSvg" class="absolute inset-0 w-full h-full z-15 touch-none-strict">
+      <polygon id="liveDetectPolygon" points="" fill="rgba(16, 185, 129, 0.14)" stroke="#10b981" stroke-width="3" stroke-linejoin="round" style="transition: opacity 150ms;" />
+      <!-- Draggable corner handles (visible when corners are locked) -->
+      <g id="liveLockedHandles" class="hidden">
+        <circle id="liveHandle0" r="18" fill="rgba(249,115,22,0.88)" stroke="#ffffff" stroke-width="3" class="cursor-pointer" />
+        <text id="liveLabel0" fill="#ffffff" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">TL</text>
+
+        <circle id="liveHandle1" r="18" fill="rgba(249,115,22,0.88)" stroke="#ffffff" stroke-width="3" class="cursor-pointer" />
+        <text id="liveLabel1" fill="#ffffff" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">TR</text>
+
+        <circle id="liveHandle2" r="18" fill="rgba(249,115,22,0.88)" stroke="#ffffff" stroke-width="3" class="cursor-pointer" />
+        <text id="liveLabel2" fill="#ffffff" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">BR</text>
+
+        <circle id="liveHandle3" r="18" fill="rgba(249,115,22,0.88)" stroke="#ffffff" stroke-width="3" class="cursor-pointer" />
+        <text id="liveLabel3" fill="#ffffff" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">BL</text>
+      </g>
+    </svg>
+
+    <!-- Top Camera Bar -->
+    <div class="relative z-20 flex items-center justify-between px-4 pt-4 pb-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+      <button id="btnCameraClose" type="button"
+        class="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition"
+        aria-label="Close Camera">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div id="cameraModeBadge" class="px-3.5 py-1.5 rounded-full bg-black/60 border border-white/20 text-white text-xs font-extrabold tracking-wide backdrop-blur-md">
+        Batch Mode • 0 Pages
+      </div>
+
+      <button id="btnCameraTorch" type="button"
+        class="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition"
+        aria-label="Toggle Flashlight">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      </button>
+    </div>
+
     <!-- Bottom Controls Bar: Auto-Capture | Lock Corners | Last Thumbnail | Shutter | Submit (N) -->
-    <div class="relative z-20 px-5 pt-4 pb-8 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex flex-col items-center gap-3">
+    <div class="relative z-20 px-5 pt-4 pb-7 bg-gradient-to-t from-black/95 via-black/70 to-transparent flex flex-col items-center gap-3">
+      <!-- Mode Toggle Pills -->
       <div class="flex items-center justify-center gap-2 flex-wrap">
         <button id="btnToggleAutoCapture" type="button"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold backdrop-blur-md active:scale-95 transition">
           <span id="autoCaptureDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
           <span id="autoCaptureLabel">Auto-Capture: OFF</span>
         </button>
+
         <button id="btnToggleLockCorners" type="button"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold backdrop-blur-md active:scale-95 transition">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
@@ -19,19 +218,68 @@
           </svg>
           <span id="lockCornersLabel">Lock Corners</span>
         </button>
+
         <p id="cameraHintText" class="w-full text-[11px] font-medium text-white/85 tracking-wide text-center">
           Hold over A4 page • Tap screen to lock corners
         </p>
       </div>
-<!-- ... existing code ... -->
-      <div class="flex items-center gap-2">
+
+      <!-- Main Shutter Row -->
+      <div class="w-full max-w-md flex items-center justify-between gap-4">
+        <!-- Last Captured Thumbnail -->
+        <div class="w-24 flex items-center justify-start">
+          <button id="lastThumbWrap" type="button" class="hidden relative w-14 h-16 rounded-xl overflow-hidden border-2 border-white/80 shadow-lg bg-slate-800 active:scale-95 transition">
+            <img id="lastThumbImg" src="" alt="Last page" class="w-full h-full object-cover" />
+            <span id="lastThumbCount" class="absolute bottom-0.5 right-0.5 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold leading-none">1</span>
+          </button>
+        </div>
+
+        <!-- Circular Shutter Button -->
+        <button id="btnShutter" type="button"
+          class="w-20 h-20 rounded-full bg-white/25 p-1.5 border-4 border-white shadow-2xl flex items-center justify-center active:scale-90 transition-transform"
+          aria-label="Capture Page">
+          <span class="w-full h-full rounded-full bg-white block"></span>
+        </button>
+
+        <!-- Submit (N) Button -->
+        <div class="w-24 flex items-center justify-end">
+          <button id="btnCameraSubmit" type="button" disabled
+            class="px-3.5 py-3 rounded-2xl bg-emerald-500 disabled:bg-white/15 disabled:text-white/40 text-white font-extrabold text-xs sm:text-sm shadow-lg active:scale-95 transition whitespace-nowrap">
+            Submit (0)
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: REVIEW & EXPORT SCREEN                                        -->
+  <!-- ===================================================================== -->
+  <section id="viewReview" class="hidden flex-1 flex flex-col max-w-2xl w-full mx-auto">
+    <!-- Sticky Top Header -->
+    <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btnBackToHome" type="button"
+          class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 active:scale-95 transition"
+          aria-label="Back to Home">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div class="min-w-0">
+          <h2 id="reviewTitle" class="text-base font-extrabold text-slate-900 truncate">Review Document (0 Pages)</h2>
+          <p id="reviewStatusText" class="text-xs font-semibold text-emerald-600 truncate">Ready to share as single PDF</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
         <button id="btnNextBatch" type="button"
-          class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs sm:text-sm hover:bg-emerald-100 active:scale-95 transition"
-          title="Start next proposal with next serial number">
+          class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs hover:bg-emerald-100 active:scale-95 transition"
+          title="Clear current batch and start next serial number">
           <span>Next Batch →</span>
         </button>
         <button id="btnAddMorePages" type="button"
-          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 font-bold text-xs sm:text-sm hover:bg-blue-100 active:scale-95 transition">
+          class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-50 text-blue-700 font-bold text-xs hover:bg-blue-100 active:scale-95 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
@@ -39,7 +287,128 @@
         </button>
       </div>
     </header>
-<!-- ... existing code ... -->
+
+    <!-- Batch File Name & Global Filter Controls -->
+    <div class="px-4 pt-4 pb-2 flex flex-col sm:flex-row gap-2.5">
+      <div class="flex-1 flex items-center bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 shadow-sm">
+        <span class="text-xs font-bold text-slate-400 mr-2 shrink-0">PDF Name:</span>
+        <input id="pdfFileName" type="text" value="PLI_20261217_001"
+          class="w-full text-sm font-bold text-slate-800 focus:outline-none bg-transparent" />
+        <span class="text-xs font-bold text-slate-400 ml-1">.pdf</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm shrink-0">
+        <button id="btnAllColor" type="button" class="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold transition">All Color</button>
+        <button id="btnAllBW" type="button" class="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold transition">All B&amp;W</button>
+      </div>
+    </div>
+
+    <!-- Scanned Pages List -->
+    <main id="reviewGrid" class="flex-1 px-4 py-3 pb-44 grid grid-cols-1 sm:grid-cols-2 gap-4"></main>
+
+    <!-- Sticky Bottom Share / Download Bar -->
+    <div class="fixed bottom-0 left-0 right-0 z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3.5">
+      <div class="max-w-2xl mx-auto flex flex-col gap-2">
+        <button id="btnShareWhatsApp" type="button"
+          class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2.5 active:scale-98 transition">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12.031 2C6.494 2 2 6.494 2 12.031c0 1.766.462 3.49 1.341 5.012L2 22l5.095-1.337a10.01 10.01 0 004.936 1.304h.004c5.537 0 10.031-4.494 10.031-10.031C22.066 6.494 17.568 2 12.031 2zm5.839 14.178c-.246.693-1.434 1.326-1.99 1.409-.513.077-1.179.109-1.904-.122-.441-.141-1.007-.33-1.737-.646-3.058-1.321-5.054-4.405-5.207-4.609-.152-.204-1.242-1.653-1.242-3.153 0-1.5.786-2.238 1.066-2.544.28-.305.61-.382.814-.382.204 0 .407.002.585.011.188.009.44-.071.689.526.254.611.864 2.111.94 2.264.076.153.127.331.025.535-.102.204-.153.331-.305.509-.153.178-.321.398-.458.534-.153.153-.312.319-.134.624.178.305.792 1.307 1.701 2.118 1.168 1.042 2.153 1.365 2.458 1.518.305.153.484.127.662-.076.178-.204.764-.891.968-1.196.204-.305.407-.254.688-.153.28.102 1.782.84 2.087.993.305.153.509.229.585.356.076.127.076.738-.17 1.431z"/>
+          </svg>
+          <span>Share PDF to WhatsApp</span>
+        </button>
+
+        <button id="btnDownloadPdf" type="button"
+          class="w-full py-3 px-5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-98 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+          </svg>
+          <span>Download Single PDF</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: FULL-SCREEN PAGE INSPECTOR                                   -->
+  <!-- ===================================================================== -->
+  <div id="inspectModal" class="hidden fixed inset-0 z-50 bg-black/95 flex flex-col">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+      <span id="inspectTitle" class="text-white font-bold text-sm">Page 1</span>
+      <button id="btnCloseInspect" type="button"
+        class="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">
+        Close
+      </button>
+    </div>
+    <div class="flex-1 overflow-auto flex items-center justify-center p-4">
+      <img id="inspectImg" src="" alt="Inspect Page" class="max-w-full max-h-full rounded-lg shadow-2xl object-contain" />
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: MANUAL 4-CORNER TAP-TO-SNAP CROP EDITOR                      -->
+  <!-- ===================================================================== -->
+  <div id="cropModal" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+      <div>
+        <h3 id="cropModalTitle" class="text-white font-extrabold text-sm">Adjust Corners — Page 1</h3>
+        <p class="text-[11px] text-slate-400">Tap any corner area or drag circles to fit paper</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btnCropAuto" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold">Auto</button>
+        <button id="btnCropFull" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 text-white text-xs font-bold">Full</button>
+      </div>
+    </div>
+
+    <div class="flex-1 relative flex items-center justify-center p-4 overflow-hidden">
+      <div id="cropStage" class="relative inline-block max-w-full max-h-full touch-none-strict">
+        <img id="cropSourceImg" src="" alt="Crop Source" class="block max-w-full max-h-[68vh] w-auto h-auto rounded-lg select-none pointer-events-none" />
+        <svg id="cropSvg" class="absolute inset-0 w-full h-full touch-none-strict">
+          <polygon id="cropPoly" points="" fill="rgba(16, 185, 129, 0.2)" stroke="#10b981" stroke-width="2.5" stroke-linejoin="round" />
+          <circle id="cropHandle0" r="17" fill="rgba(16, 185, 129, 0.92)" stroke="#ffffff" stroke-width="3" />
+          <text id="cropLabel0" fill="#ffffff" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">TL</text>
+
+          <circle id="cropHandle1" r="17" fill="rgba(16, 185, 129, 0.92)" stroke="#ffffff" stroke-width="3" />
+          <text id="cropLabel1" fill="#ffffff" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">TR</text>
+
+          <circle id="cropHandle2" r="17" fill="rgba(16, 185, 129, 0.92)" stroke="#ffffff" stroke-width="3" />
+          <text id="cropLabel2" fill="#ffffff" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">BR</text>
+
+          <circle id="cropHandle3" r="17" fill="rgba(16, 185, 129, 0.92)" stroke="#ffffff" stroke-width="3" />
+          <text id="cropLabel3" fill="#ffffff" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="central" class="pointer-events-none">BL</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="px-4 py-4 border-t border-white/10 flex items-center gap-3">
+      <button id="btnCropCancel" type="button"
+        class="flex-1 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm active:scale-98 transition">
+        Cancel
+      </button>
+      <button id="btnCropApply" type="button"
+        class="flex-[2] py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shadow-lg active:scale-98 transition">
+        Apply Crop &amp; Straighten
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (100% OFFLINE OPENCV.JS + JSPDF)                    -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // GLOBAL APPLICATION STATE
+    // =========================================================================
+    const state = {
+      cvReady: false,
+      mediaStream: null,
+      videoTrack: null,
+      torchOn: false,
+      pages: [], // { id, rawDataUrl, colorDataUrl, bwDataUrl, filter: 'color'|'bw', rotation: 0|90|180|270, status: 'processing'|'done', cropType: 'Auto-Cropped'|'Manual Crop'|'Original', corners: [{x,y}x4] }
+      rescanIndex: null,
+      processingQueue: [],
+      isProcessing: false,
+      liveDetectTimer: null,
+      liveCorners: null,
       cornersLocked: false,
       lockedLiveCorners: null,
       autoCaptureEnabled: false,
@@ -48,6 +417,101 @@
       cropEditIndex: null,
       cropEditCorners: null
     };
+
+    // DOM References
+    const viewHome = document.getElementById('viewHome');
+    const viewCamera = document.getElementById('viewCamera');
+    const viewReview = document.getElementById('viewReview');
+    const cameraVideo = document.getElementById('cameraVideo');
+    const shutterFlash = document.getElementById('shutterFlash');
+    const reviewGrid = document.getElementById('reviewGrid');
+
+    // =========================================================================
+    // OPENCV.JS INITIALIZATION (SAFE POLLING + CALLBACK)
+    // =========================================================================
+    function markOpenCvReady() {
+      if (state.cvReady) return;
+      state.cvReady = true;
+      const badge = document.getElementById('cvStatusBadge');
+      const dot = document.getElementById('cvStatusDot');
+      const txt = document.getElementById('cvStatusText');
+      if (badge && dot && txt) {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        txt.textContent = 'Auto-Crop Ready';
+      }
+      processQueue();
+    }
+
+    window.onOpenCvReady = function () {
+      if (typeof cv !== 'undefined') {
+        if (cv.Mat) {
+          markOpenCvReady();
+        } else {
+          cv.onRuntimeInitialized = markOpenCvReady;
+        }
+      }
+    };
+
+    const cvReadyPoller = setInterval(() => {
+      if (typeof cv !== 'undefined' && cv.Mat) {
+        markOpenCvReady();
+        clearInterval(cvReadyPoller);
+      }
+    }, 350);
+
+    // =========================================================================
+    // TOAST NOTIFICATIONS & VIEW NAVIGATION
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const colors = {
+        info: 'bg-slate-900/95 text-white border-slate-700',
+        success: 'bg-emerald-600/95 text-white border-emerald-400',
+        error: 'bg-rose-600/95 text-white border-rose-400',
+        warn: 'bg-amber-600/95 text-white border-amber-400'
+      };
+      const toast = document.createElement('div');
+      toast.className = `toast-enter px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-bold text-center backdrop-blur-md ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 200ms';
+        setTimeout(() => toast.remove(), 220);
+      }, 2100);
+    }
+
+    function updateHomeResumeButton() {
+      const btn = document.getElementById('btnResumeDraft');
+      const label = document.getElementById('resumeDraftLabel');
+      if (!btn || !label) return;
+      if (state.pages.length > 0) {
+        btn.classList.remove('hidden');
+        label.textContent = `Resume Current Batch (${state.pages.length} ${state.pages.length === 1 ? 'Page' : 'Pages'})`;
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function switchView(target) {
+      viewHome.classList.add('hidden');
+      viewCamera.classList.add('hidden');
+      viewReview.classList.add('hidden');
+
+      if (target === 'home') {
+        stopCameraStream();
+        updateHomeResumeButton();
+        viewHome.classList.remove('hidden');
+      } else if (target === 'camera') {
+        viewCamera.classList.remove('hidden');
+      } else if (target === 'review') {
+        stopCameraStream();
+        renderReviewGrid();
+        viewReview.classList.remove('hidden');
+      }
+    }
 
     // =========================================================================
     // UNIQUE SERIAL BATCH FILENAME GENERATOR (PERSISTENT PER DAY)
@@ -86,9 +550,147 @@
       openCamera(null);
     }
 
-    // Initialize current unique serial file name on load
     initBatchFileName(false);
-<!-- ... existing code ... -->
+
+    // =========================================================================
+    // SYNTHESIZED WEB AUDIO SHUTTER CLICK
+    // =========================================================================
+    let audioCtx = null;
+    function playShutterSound() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1100, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.045);
+
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.055);
+      } catch (e) {
+        // Audio optional
+      }
+    }
+
+    // =========================================================================
+    // CAMERA LIFECYCLE, A4 ROI MAPPING, CORNER LOCK & AUTO-CAPTURE
+    // =========================================================================
+    function getA4GuideVideoRect() {
+      const guide = document.getElementById('a4GuideBox');
+      if (!guide || !cameraVideo.videoWidth || !cameraVideo.videoHeight) return null;
+
+      const vidRect = cameraVideo.getBoundingClientRect();
+      const boxRect = guide.getBoundingClientRect();
+      if (!vidRect.width || !vidRect.height || !boxRect.width || !boxRect.height) return null;
+
+      const vw = cameraVideo.videoWidth;
+      const vh = cameraVideo.videoHeight;
+      const scale = Math.max(vidRect.width / vw, vidRect.height / vh);
+      const renderedW = vw * scale;
+      const renderedH = vh * scale;
+      const offsetX = (renderedW - vidRect.width) / 2;
+      const offsetY = (renderedH - vidRect.height) / 2;
+
+      const sx = Math.max(0, Math.round(((boxRect.left - vidRect.left) + offsetX) / scale));
+      const sy = Math.max(0, Math.round(((boxRect.top - vidRect.top) + offsetY) / scale));
+      const sw = Math.min(vw - sx, Math.round(boxRect.width / scale));
+      const sh = Math.min(vh - sy, Math.round(boxRect.height / scale));
+
+      if (sw < 60 || sh < 60) return null;
+      return { sx, sy, sw, sh, screenBox: boxRect };
+    }
+
+    function updateCameraUI() {
+      const modeBadge = document.getElementById('cameraModeBadge');
+      const submitBtn = document.getElementById('btnCameraSubmit');
+      const thumbWrap = document.getElementById('lastThumbWrap');
+      const thumbImg = document.getElementById('lastThumbImg');
+      const thumbCount = document.getElementById('lastThumbCount');
+      const lockBtn = document.getElementById('btnToggleLockCorners');
+      const lockLabel = document.getElementById('lockCornersLabel');
+      const hint = document.getElementById('cameraHintText');
+
+      const count = state.pages.length;
+
+      if (state.rescanIndex !== null) {
+        modeBadge.textContent = `Rescanning Page ${state.rescanIndex + 1}`;
+        modeBadge.className = 'px-3.5 py-1.5 rounded-full bg-amber-500/90 border border-amber-300 text-white text-xs font-extrabold tracking-wide backdrop-blur-md';
+      } else {
+        modeBadge.textContent = `Batch Mode • ${count} ${count === 1 ? 'Page' : 'Pages'}`;
+        modeBadge.className = 'px-3.5 py-1.5 rounded-full bg-black/60 border border-white/20 text-white text-xs font-extrabold tracking-wide backdrop-blur-md';
+      }
+
+      submitBtn.textContent = `Submit (${count})`;
+      submitBtn.disabled = count === 0;
+
+      if (count > 0) {
+        const lastPage = state.pages[count - 1];
+        thumbImg.src = lastPage.colorDataUrl || lastPage.rawDataUrl;
+        thumbCount.textContent = String(count);
+        thumbWrap.classList.remove('hidden');
+      } else {
+        thumbWrap.classList.add('hidden');
+      }
+
+      if (state.cornersLocked) {
+        lockBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-orange-500 hover:bg-orange-600 border border-orange-300 text-white text-xs font-extrabold shadow-lg active:scale-95 transition';
+        lockLabel.textContent = 'Locked • Unlock';
+        hint.textContent = 'Corners Locked — Tap or drag orange circles to adjust';
+      } else {
+        lockBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold backdrop-blur-md active:scale-95 transition';
+        lockLabel.textContent = 'Lock Corners';
+        hint.textContent = state.autoCaptureEnabled
+          ? 'Auto-Capture ON — Hold steady over A4 page'
+          : 'Hold over A4 page • Tap screen to lock corners';
+      }
+    }
+
+    function renderLiveLockedOverlay() {
+      const svg = document.getElementById('liveDetectSvg');
+      const poly = document.getElementById('liveDetectPolygon');
+      const group = document.getElementById('liveLockedHandles');
+      if (!svg || !poly || !group) return;
+
+      if (!state.cornersLocked || !state.lockedLiveCorners) {
+        group.classList.add('hidden');
+        poly.setAttribute('stroke', '#10b981');
+        poly.setAttribute('fill', 'rgba(16, 185, 129, 0.14)');
+        return;
+      }
+
+      const roi = getA4GuideVideoRect();
+      if (!roi) return;
+      const svgRect = svg.getBoundingClientRect();
+      const sb = roi.screenBox;
+
+      const pts = state.lockedLiveCorners.map(p => ({
+        x: (sb.left - svgRect.left) + p.x * sb.width,
+        y: (sb.top - svgRect.top) + p.y * sb.height
+      }));
+
+      poly.setAttribute('points', pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+      poly.setAttribute('stroke', '#f97316');
+      poly.setAttribute('fill', 'rgba(249, 115, 22, 0.14)');
+      poly.style.opacity = '1';
+      group.classList.remove('hidden');
+
+      pts.forEach((p, idx) => {
+        const c = document.getElementById(`liveHandle${idx}`);
+        const t = document.getElementById(`liveLabel${idx}`);
+        if (c) { c.setAttribute('cx', p.x.toFixed(1)); c.setAttribute('cy', p.y.toFixed(1)); }
+        if (t) { t.setAttribute('x', p.x.toFixed(1)); t.setAttribute('y', p.y.toFixed(1)); }
+      });
+    }
+
     function toggleLiveCornerLock(forceState = null) {
       const next = forceState !== null ? forceState : !state.cornersLocked;
       state.cornersLocked = next;
@@ -98,10 +700,10 @@
           state.lockedLiveCorners = state.liveCorners.map(p => ({ x: p.x, y: p.y }));
         } else if (!state.lockedLiveCorners) {
           state.lockedLiveCorners = [
-            { x: 0.06, y: 0.06 },
-            { x: 0.94, y: 0.06 },
-            { x: 0.94, y: 0.94 },
-            { x: 0.06, y: 0.94 }
+            { x: 0.05, y: 0.05 },
+            { x: 0.95, y: 0.05 },
+            { x: 0.95, y: 0.95 },
+            { x: 0.05, y: 0.95 }
           ];
         }
         renderLiveLockedOverlay();
@@ -202,7 +804,7 @@
             poly.setAttribute('points', ptsStr);
             poly.style.opacity = '1';
 
-            // Auto-Capture stability trigger (requires steady document for ~0.9s + 2.5s cooldown)
+            // Auto-Capture stability trigger (~0.9s steady + 2.6s cooldown)
             if (state.autoCaptureEnabled && Date.now() > state.autoCaptureCooldownUntil) {
               if (maxDelta < 0.03) {
                 state.autoCaptureStableCount++;
@@ -234,9 +836,193 @@
         }
       }, 220);
     }
-<!-- ... existing code ... -->
+
+    async function openCamera(rescanIdx = null) {
+      state.rescanIndex = rescanIdx;
+      state.torchOn = false;
+      switchView('camera');
+      updateCameraUI();
+
+      try {
+        stopCameraStream();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        state.mediaStream = stream;
+        state.videoTrack = stream.getVideoTracks()[0] || null;
+        cameraVideo.srcObject = stream;
+        await cameraVideo.play();
+        startLiveBorderDetection();
+      } catch (err) {
+        console.error('Camera Error:', err);
+        showToast('Camera permission denied or unavailable. Please allow camera access.', 'error');
+        switchView(state.pages.length > 0 ? 'review' : 'home');
+      }
+    }
+
+    function stopCameraStream() {
+      stopLiveBorderDetection();
+      if (state.mediaStream) {
+        state.mediaStream.getTracks().forEach(t => t.stop());
+        state.mediaStream = null;
+        state.videoTrack = null;
+      }
+      cameraVideo.srcObject = null;
+    }
+
+    async function toggleTorch() {
+      if (!state.videoTrack) return;
+      try {
+        const caps = state.videoTrack.getCapabilities ? state.videoTrack.getCapabilities() : {};
+        if (!caps.torch) {
+          showToast('Flashlight not supported on this device/browser', 'warn');
+          return;
+        }
+        state.torchOn = !state.torchOn;
+        await state.videoTrack.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+        const btn = document.getElementById('btnCameraTorch');
+        btn.classList.toggle('bg-amber-400', state.torchOn);
+        btn.classList.toggle('text-slate-900', state.torchOn);
+      } catch (e) {
+        showToast('Could not toggle flashlight', 'warn');
+      }
+    }
+
+    // Interactive Tap-to-Snap & Drag on Live Camera Overlay
+    (function setupLiveCornerTouch() {
+      const svg = document.getElementById('liveDetectSvg');
+      let draggingIdx = -1;
+
+      function getNormPointFromEvent(e) {
+        const roi = getA4GuideVideoRect();
+        if (!roi) return null;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        const sb = roi.screenBox;
+        // Ignore taps outside the A4 scan box
+        if (clientX < sb.left - 24 || clientX > sb.right + 24 || clientY < sb.top - 24 || clientY > sb.bottom + 24) {
+          return null;
+        }
+        return {
+          x: Math.max(0.01, Math.min(0.99, (clientX - sb.left) / sb.width)),
+          y: Math.max(0.01, Math.min(0.99, (clientY - sb.top) / sb.height))
+        };
+      }
+
+      function pickCornerForTap(pt) {
+        // Quadrant-based intuitive corner selection (TL, TR, BR, BL)
+        if (pt.x < 0.5 && pt.y < 0.5) return 0;
+        if (pt.x >= 0.5 && pt.y < 0.5) return 1;
+        if (pt.x >= 0.5 && pt.y >= 0.5) return 2;
+        return 3;
+      }
+
+      function onDown(e) {
+        const pt = getNormPointFromEvent(e);
+        if (!pt) return;
+        e.preventDefault();
+
+        if (!state.cornersLocked) {
+          toggleLiveCornerLock(true);
+        }
+
+        // Check if user grabbed an existing handle first
+        let nearest = -1;
+        let minDist = 0.14;
+        state.lockedLiveCorners.forEach((c, idx) => {
+          const d = Math.hypot(c.x - pt.x, c.y - pt.y);
+          if (d < minDist) { minDist = d; nearest = idx; }
+        });
+
+        draggingIdx = nearest !== -1 ? nearest : pickCornerForTap(pt);
+        state.lockedLiveCorners[draggingIdx] = pt;
+        renderLiveLockedOverlay();
+      }
+
+      function onMove(e) {
+        if (draggingIdx === -1 || !state.cornersLocked) return;
+        const pt = getNormPointFromEvent(e);
+        if (!pt) return;
+        e.preventDefault();
+        state.lockedLiveCorners[draggingIdx] = pt;
+        renderLiveLockedOverlay();
+      }
+
+      function onUp() {
+        draggingIdx = -1;
+      }
+
+      svg.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      svg.addEventListener('touchstart', onDown, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+    })();
+
     // =========================================================================
-    // 100% OFFLINE MULTI-SCENARIO DOCUMENT DETECTOR (BEIGE TABLE + BOOKLET + MULTI-ANGLE)
+    // RAPID FRAME CAPTURE (ZERO RETRY/OK PROMPTS)
+    // =========================================================================
+    function captureFrame() {
+      if (!state.mediaStream || !cameraVideo.videoWidth) return;
+      const roi = getA4GuideVideoRect();
+      if (!roi) return;
+
+      // Instant visual + audio + haptic feedback
+      shutterFlash.classList.remove('shutter-flash');
+      void shutterFlash.offsetWidth;
+      shutterFlash.classList.add('shutter-flash');
+      playShutterSound();
+      if (navigator.vibrate) navigator.vibrate(25);
+
+      // Capture ONLY the A4 Scan Area box so outside desk clutter is excluded
+      const canvas = document.createElement('canvas');
+      canvas.width = roi.sw;
+      canvas.height = roi.sh;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(cameraVideo, roi.sx, roi.sy, roi.sw, roi.sh, 0, 0, roi.sw, roi.sh);
+      const rawDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+
+      // Snapshot locked or live-detected corners if available
+      const presetCorners = state.cornersLocked && state.lockedLiveCorners
+        ? state.lockedLiveCorners.map(p => ({ x: p.x, y: p.y }))
+        : (state.liveCorners ? state.liveCorners.map(p => ({ x: p.x, y: p.y })) : null);
+
+      const newPage = {
+        id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        rawDataUrl,
+        colorDataUrl: rawDataUrl,
+        bwDataUrl: rawDataUrl,
+        filter: 'color',
+        rotation: 0,
+        status: 'processing',
+        cropType: state.cornersLocked ? 'Locked Crop' : 'Auto-Cropped',
+        corners: presetCorners
+      };
+
+      if (state.rescanIndex !== null && state.pages[state.rescanIndex]) {
+        const replacedNum = state.rescanIndex + 1;
+        state.pages[state.rescanIndex] = newPage;
+        enqueueBackgroundProcessing(newPage.id, presetCorners, state.cornersLocked);
+        state.rescanIndex = null;
+        showToast(`Page ${replacedNum} replaced!`, 'success');
+        switchView('review');
+      } else {
+        state.pages.push(newPage);
+        enqueueBackgroundProcessing(newPage.id, presetCorners, state.cornersLocked);
+        updateCameraUI();
+        showToast(`Page ${state.pages.length} captured! Ready for next page`, 'success');
+      }
+    }
+
+    // =========================================================================
+    // 100% OFFLINE MULTI-SCENARIO DOCUMENT DETECTOR
+    // (BEIGE TABLE + BOOKLET FOLD GUARD + MULTI-ANGLE PERSPECTIVE)
     // =========================================================================
     function orderCornerPoints(pts) {
       const sortedByY = [...pts].sort((a, b) => a.y - b.y);
@@ -282,10 +1068,6 @@
       return quad;
     }
 
-    /**
-     * Evaluates a 4-corner candidate across multiple camera angles
-     * (top-down, left-tilt, right-tilt, bottom-tilt) and A4 proportions.
-     */
     function scoreQuadCandidate(quad, w, h) {
       const [tl, tr, br, bl] = orderCornerPoints(quad);
       const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
@@ -297,7 +1079,7 @@
       const avgH = (leftH + rightH) / 2;
       if (avgW < w * 0.26 || avgH < h * 0.26) return -1;
 
-      // Reject distorted/non-paper polygons while allowing strong side/top/bottom perspective tilt
+      // Support top-down, left-tilt, right-tilt, and bottom-tilt perspective angles
       const angles = [
         cornerAngleDeg(bl, tl, tr),
         cornerAngleDeg(tl, tr, br),
@@ -313,7 +1095,6 @@
       const areaRatio = area / (w * h);
       if (areaRatio < 0.18 || areaRatio > 0.985) return -1;
 
-      // Perspective symmetry tolerance (supports angled shots from left/right/bottom/top)
       const wSym = Math.min(topW, botW) / Math.max(1, Math.max(topW, botW));
       const hSym = Math.min(leftH, rightH) / Math.max(1, Math.max(leftH, rightH));
       if (wSym < 0.48 || hSym < 0.48) return -1;
@@ -323,38 +1104,27 @@
       const a4Diff = Math.abs(aspect - 1.414);
       const a4Score = Math.max(0.25, 1.45 - a4Diff * 0.65);
 
-      // Centering bonus (penalizes partial table edges far off-center)
       const cx = (tl.x + tr.x + br.x + bl.x) / (4 * w);
       const cy = (tl.y + tr.y + br.y + bl.y) / (4 * h);
       const centerDist = Math.hypot(cx - 0.5, cy - 0.5);
       const centerBonus = Math.max(0.5, 1.15 - centerDist * 0.9);
 
-      // Slight penalty if all 4 corners hug the raw outer frame (often means table merged with paper)
       const touchingBorder = [tl, tr, br, bl].filter(p => p.x <= 3 || p.x >= w - 4 || p.y <= 3 || p.y >= h - 4).length;
       const borderPenalty = touchingBorder >= 4 ? 0.65 : 1.0;
 
       return areaRatio * a4Score * centerBonus * borderPenalty * (0.55 + 0.45 * Math.min(wSym, hSym));
     }
 
-    /**
-     * Booklet Fold-Crease Guard (Pages 2-3, 4-5, 6-7):
-     * When scanning one page of an open booklet, the adjacent page sits right next to it
-     * separated by a dark vertical center fold shadow. If the detected quad spans into the
-     * neighboring page (aspect ratio too wide or right/left edge touching frame), we locate
-     * the vertical fold crease shadow and snap that edge cleanly to the single A4 page.
-     */
     function applyBookletFoldGuard(quad, grayMat, w, h) {
       const [tl, tr, br, bl] = orderCornerPoints(quad);
       const avgW = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(br.x - bl.x, br.y - bl.y)) / 2;
       const avgH = (Math.hypot(bl.x - tl.x, bl.y - tl.y) + Math.hypot(br.x - tr.x, br.y - tr.y)) / 2;
       const aspect = avgH / Math.max(1, avgW);
 
-      // Only trigger if quad looks wider than A4 (aspect < 1.24) and touches left or right edge
       const touchesRight = tr.x >= w - 5 || br.x >= w - 5;
       const touchesLeft = tl.x <= 5 || bl.x <= 5;
       if (aspect >= 1.24 || (!touchesRight && !touchesLeft)) return [tl, tr, br, bl];
 
-      // Compute vertical column brightness profile inside the quad's vertical span
       const yStart = Math.max(0, Math.round(Math.max(tl.y, tr.y) + avgH * 0.12));
       const yEnd = Math.min(h - 1, Math.round(Math.min(bl.y, br.y) - avgH * 0.12));
       if (yEnd - yStart < 20) return [tl, tr, br, bl];
@@ -369,7 +1139,6 @@
         colMean[x] = sum / ((yEnd - yStart) / 2);
       }
 
-      // Search for a dark vertical fold crease near the expected A4 edge
       const findCreaseNear = (targetX, searchRadius) => {
         const x0 = Math.max(4, Math.round(targetX - searchRadius));
         const x1 = Math.min(w - 5, Math.round(targetX + searchRadius));
@@ -387,14 +1156,12 @@
       };
 
       if (touchesRight && !touchesLeft) {
-        // Scanning Left Page (e.g., Page 2) — trim right side at center fold crease
         const targetRightX = ((tl.x + bl.x) / 2) + expectedW;
         const creaseX = findCreaseNear(targetRightX, w * 0.14);
         if (creaseX > 0 && creaseX < Math.min(tr.x, br.x) - 6) {
           return [tl, { x: creaseX, y: tr.y }, { x: creaseX, y: br.y }, bl];
         }
       } else if (touchesLeft && !touchesRight) {
-        // Scanning Right Page (e.g., Page 3) — trim left side at center fold crease
         const targetLeftX = ((tr.x + br.x) / 2) - expectedW;
         const creaseX = findCreaseNear(targetLeftX, w * 0.14);
         if (creaseX > 0 && creaseX > Math.max(tl.x, bl.x) + 6) {
@@ -405,13 +1172,6 @@
       return [tl, tr, br, bl];
     }
 
-    /**
-     * Multi-Pass Offline Document Corner Detector:
-     * Pass 1: CIE LAB Cool-White Separation (isolates white A4 paper from warm beige plywood table!)
-     * Pass 2: Morphological Gradient + Adaptive Edge Contour (catches paper drop-shadow & booklet fold)
-     * Pass 3: HSV Bright Low-Saturation Paper Mask (for dark/colored desks)
-     * Pass 4: Otsu Brightness Fallback
-     */
     function detectDocumentCorners(srcMat, isFastLive = false) {
       const w = srcMat.cols;
       const h = srcMat.rows;
@@ -483,12 +1243,10 @@
         cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
         cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
 
-        // PASS 1: CIE LAB Cool-White Separation (Separates White Paper from Warm Beige Wood!)
-        // In OpenCV 8-bit Lab: L = brightness (0..255), b = yellow/beige warmth (>128 is warm beige, <=130 is cool white)
+        // PASS 1: CIE LAB Cool-White Separation (White Paper vs. Warm Beige Plywood Table)
         cv.split(lab, labChannels);
         const L = labChannels.get(0);
         const B = labChannels.get(2);
-        // Compute whiteIndex = clamp(L - 2.2 * max(0, B - 126))
         whiteIndex.create(h, w, cv.CV_8UC1);
         const lData = L.data;
         const bData = B.data;
@@ -507,7 +1265,7 @@
         cv.morphologyEx(mask, mask, cv.MORPH_OPEN, kOpen);
         evaluateContours(mask, 1.15);
 
-        // PASS 2: Multi-Scale Edge + Canny (Catches subtle paper shadow & booklet fold crease)
+        // PASS 2: Multi-Scale Edge + Canny
         if (bestScore < 0.45) {
           cv.Canny(blur, edges, 28, 95);
           cv.dilate(edges, edges, kOpen);
@@ -515,7 +1273,7 @@
           evaluateContours(edges, 1.05);
         }
 
-        // PASS 3: HSV Cool Bright Paper Mask (Works great on darker/colored desks)
+        // PASS 3: HSV Cool Bright Paper Mask
         if (bestScore < 0.40) {
           const low = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [0, 0, 115, 0]);
           const high = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [180, 58, 255, 255]);
@@ -534,7 +1292,6 @@
           evaluateContours(mask, 0.9);
         }
 
-        // Apply Booklet Fold-Crease Guard (prevents Page 2 from grabbing Page 3)
         if (bestQuad) {
           bestQuad = applyBookletFoldGuard(bestQuad, gray, w, h);
         }
@@ -559,17 +1316,13 @@
       }));
     }
 
-    /**
-     * High-Legibility Document Enhancer:
-     * 1. Per-channel Illumination Division (removes yellow/beige cast & phone shadow)
-     * 2. Balanced Tone Curve (clean neutral white paper without washing out blue/faint ink)
-     * 3. Subtle 3x3 Unsharp Mask (makes small proposal text & handwriting razor sharp)
-     */
+    // =========================================================================
+    // NEUTRAL WHITE-BALANCE + SHADOW REMOVAL + 3x3 TEXT SHARPENING
+    // =========================================================================
     function enhanceWarpedCanvas(sourceCanvas) {
       const w = sourceCanvas.width;
       const h = sourceCanvas.height;
 
-      // Estimate smooth background illumination at low resolution
       const bgScale = 24;
       const bw = Math.max(8, Math.round(w / bgScale));
       const bh = Math.max(8, Math.round(h / bgScale));
@@ -603,7 +1356,6 @@
       const bwCtx = bwCanvas.getContext('2d');
       const bwImg = bwCtx.createImageData(w, h);
 
-      // Tone curve LUT: clean white above 88%, crisp dark text below
       const toneLut = new Uint8ClampedArray(256);
       for (let i = 0; i < 256; i++) {
         const norm = i / 255;
@@ -630,7 +1382,6 @@
         tempRgb[i + 3] = 255;
       }
 
-      // Fast 3x3 Unsharp Mask for razor-sharp printed text & ballpoint handwriting
       const cd = colorImg.data;
       const wd = bwImg.data;
       const rowStride = w * 4;
@@ -679,31 +1430,632 @@
         bwDataUrl: bwCanvas.toDataURL('image/jpeg', 0.84)
       };
     }
-<!-- ... existing code ... -->
-          const widthTop = Math.hypot(pxPts[1].x - pxPts[0].x, pxPts[1].y - pxPts[0].y);
-          const widthBot = Math.hypot(pxPts[2].x - pxPts[3].x, pxPts[2].y - pxPts[3].y);
-          const heightLeft = Math.hypot(pxPts[3].x - pxPts[0].x, pxPts[3].y - pxPts[0].y);
-          const heightRight = Math.hypot(pxPts[2].x - pxPts[1].x, pxPts[2].y - pxPts[1].y);
 
-          let dstW = Math.max(200, Math.round(Math.max(widthTop, widthBot)));
-          let dstH = Math.max(200, Math.round(Math.max(heightLeft, heightRight)));
+    // =========================================================================
+    // PERSPECTIVE WARP + BACKGROUND QUEUE
+    // =========================================================================
+    function loadImage(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
 
-          // Snap portrait A4-like scans cleanly to exact A4 proportions (1 : 1.414)
-          const rawAspect = dstH / Math.max(1, dstW);
-          if (rawAspect >= 1.18 && rawAspect <= 1.65) {
-            dstW = Math.min(1240, Math.max(900, dstW));
-            dstH = Math.round(dstW * 1.414);
-          }
+    async function warpAndEnhancePage(rawDataUrl, explicitNormCorners = null, isLockedOrManual = false) {
+      const img = await loadImage(rawDataUrl);
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = img.naturalWidth;
+      srcCanvas.height = img.naturalHeight;
+      const srcCtx = srcCanvas.getContext('2d');
+      srcCtx.drawImage(img, 0, 0);
 
-          srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
-<!-- ... existing code ... -->
+      if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) {
+        const enhanced = enhanceWarpedCanvas(srcCanvas);
+        return {
+          ...enhanced,
+          cropType: 'Original',
+          corners: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
+        };
+      }
+
+      let srcMat = null;
+      let detMat = null;
+      let srcTri = null;
+      let dstTri = null;
+      let M = null;
+      let warped = null;
+
+      try {
+        srcMat = cv.imread(srcCanvas);
+        let normCorners = explicitNormCorners;
+        let cropType = isLockedOrManual ? 'Manual Crop' : 'Auto-Cropped';
+
+        if (!normCorners) {
+          // Run detector at balanced working resolution for speed + accuracy
+          const detW = Math.min(640, srcMat.cols);
+          const detH = Math.round(srcMat.rows * (detW / srcMat.cols));
+          detMat = new cv.Mat();
+          cv.resize(srcMat, detMat, new cv.Size(detW, detH), 0, 0, cv.INTER_AREA);
+          normCorners = detectDocumentCorners(detMat, false);
+        }
+
+        if (!normCorners) {
+          normCorners = [{ x: 0.02, y: 0.02 }, { x: 0.98, y: 0.02 }, { x: 0.98, y: 0.98 }, { x: 0.02, y: 0.98 }];
+          cropType = 'Auto-Fit';
+        }
+
+        const ordered = orderCornerPoints(normCorners);
+        const pxPts = ordered.map(p => ({
+          x: p.x * srcMat.cols,
+          y: p.y * srcMat.rows
+        }));
+
+        const widthTop = Math.hypot(pxPts[1].x - pxPts[0].x, pxPts[1].y - pxPts[0].y);
+        const widthBot = Math.hypot(pxPts[2].x - pxPts[3].x, pxPts[2].y - pxPts[3].y);
+        const heightLeft = Math.hypot(pxPts[3].x - pxPts[0].x, pxPts[3].y - pxPts[0].y);
+        const heightRight = Math.hypot(pxPts[2].x - pxPts[1].x, pxPts[2].y - pxPts[1].y);
+
+        let dstW = Math.max(200, Math.round(Math.max(widthTop, widthBot)));
+        let dstH = Math.max(200, Math.round(Math.max(heightLeft, heightRight)));
+
+        // Snap portrait A4-like scans cleanly to exact A4 proportions (1 : 1.414)
+        const rawAspect = dstH / Math.max(1, dstW);
+        if (rawAspect >= 1.18 && rawAspect <= 1.65) {
+          dstW = Math.min(1240, Math.max(900, dstW));
+          dstH = Math.round(dstW * 1.414);
+        } else if (Math.max(dstW, dstH) > 1600) {
+          const s = 1600 / Math.max(dstW, dstH);
+          dstW = Math.round(dstW * s);
+          dstH = Math.round(dstH * s);
+        }
+
+        srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+          pxPts[0].x, pxPts[0].y,
+          pxPts[1].x, pxPts[1].y,
+          pxPts[2].x, pxPts[2].y,
+          pxPts[3].x, pxPts[3].y
+        ]);
+        dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+          0, 0,
+          dstW - 1, 0,
+          dstW - 1, dstH - 1,
+          0, dstH - 1
+        ]);
+
+        M = cv.getPerspectiveTransform(srcTri, dstTri);
+        warped = new cv.Mat();
+        cv.warpPerspective(srcMat, warped, M, new cv.Size(dstW, dstH), cv.INTER_CUBIC, cv.BORDER_REPLICATE);
+
+        const warpedCanvas = document.createElement('canvas');
+        warpedCanvas.width = dstW;
+        warpedCanvas.height = dstH;
+        cv.imshow(warpedCanvas, warped);
+
+        const enhanced = enhanceWarpedCanvas(warpedCanvas);
+        return {
+          ...enhanced,
+          cropType,
+          corners: ordered
+        };
+      } catch (err) {
+        console.error('Warp/Enhance error:', err);
+        const enhanced = enhanceWarpedCanvas(srcCanvas);
+        return {
+          ...enhanced,
+          cropType: 'Original',
+          corners: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
+        };
+      } finally {
+        if (srcMat) srcMat.delete();
+        if (detMat) detMat.delete();
+        if (srcTri) srcTri.delete();
+        if (dstTri) dstTri.delete();
+        if (M) M.delete();
+        if (warped) warped.delete();
+      }
+    }
+
+    function enqueueBackgroundProcessing(pageId, presetCorners = null, isLocked = false) {
+      state.processingQueue.push({ pageId, presetCorners, isLocked });
+      processQueue();
+    }
+
+    async function processQueue() {
+      if (state.isProcessing || state.processingQueue.length === 0) return;
+      state.isProcessing = true;
+
+      while (state.processingQueue.length > 0) {
+        const job = state.processingQueue.shift();
+        const page = state.pages.find(p => p.id === job.pageId);
+        if (!page) continue;
+
+        const res = await warpAndEnhancePage(page.rawDataUrl, job.presetCorners, job.isLocked);
+        page.colorDataUrl = res.colorDataUrl;
+        page.bwDataUrl = res.bwDataUrl;
+        page.corners = res.corners;
+        page.cropType = job.isLocked ? 'Locked Crop' : res.cropType;
+        page.status = 'done';
+
+        if (!viewCamera.classList.contains('hidden')) updateCameraUI();
+        if (!viewReview.classList.contains('hidden')) renderReviewGrid();
+      }
+
+      state.isProcessing = false;
+      if (!viewReview.classList.contains('hidden')) renderReviewGrid();
+    }
+
+    // =========================================================================
+    // REVIEW SCREEN RENDERING & PAGE ACTIONS
+    // =========================================================================
+    function getPageDisplaySrc(page) {
+      return page.filter === 'bw' ? page.bwDataUrl : page.colorDataUrl;
+    }
+
+    function renderReviewGrid() {
+      const title = document.getElementById('reviewTitle');
+      const statusText = document.getElementById('reviewStatusText');
+      const count = state.pages.length;
+      const pending = state.pages.filter(p => p.status === 'processing').length;
+
+      title.textContent = `Review Document (${count} ${count === 1 ? 'Page' : 'Pages'})`;
+      if (pending > 0) {
+        statusText.textContent = `Auto-cropping ${pending} page${pending > 1 ? 's' : ''} in background...`;
+        statusText.className = 'text-xs font-semibold text-amber-600 truncate';
+      } else {
+        statusText.textContent = count > 0 ? 'Ready to share as single PDF' : 'No pages scanned yet';
+        statusText.className = 'text-xs font-semibold text-emerald-600 truncate';
+      }
+
+      if (count === 0) {
+        reviewGrid.innerHTML = `
+          <div class="col-span-full py-16 text-center bg-white rounded-3xl border border-slate-200">
+            <p class="text-slate-500 font-semibold text-sm">No pages in this batch.</p>
+            <button type="button" onclick="openCamera(null)"
+              class="mt-4 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm shadow">
+              Open Camera
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      reviewGrid.innerHTML = state.pages.map((page, idx) => {
+        const imgSrc = getPageDisplaySrc(page);
+        const isProc = page.status === 'processing';
+        const statusBadge = isProc
+          ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-bold animate-pulse">Cropping...</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">${page.cropType}</span>`;
+
+        return `
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-xs font-extrabold">Page ${idx + 1}</span>
+                ${statusBadge}
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="movePage(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
+                  class="w-7 h-7 rounded-lg bg-slate-100 disabled:opacity-30 text-slate-700 flex items-center justify-center text-xs font-bold" title="Move Up">↑</button>
+                <button type="button" onclick="movePage(${idx}, 1)" ${idx === count - 1 ? 'disabled' : ''}
+                  class="w-7 h-7 rounded-lg bg-slate-100 disabled:opacity-30 text-slate-700 flex items-center justify-center text-xs font-bold" title="Move Down">↓</button>
+                <button type="button" onclick="deletePage(${idx})"
+                  class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center" title="Delete Page">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div onclick="openInspectModal(${idx})" class="relative bg-slate-100 aspect-[1/1.35] flex items-center justify-center overflow-hidden cursor-pointer">
+              <img src="${imgSrc}" alt="Page ${idx + 1}"
+                style="transform: rotate(${page.rotation}deg);"
+                class="w-full h-full object-contain transition-transform duration-200" />
+              <span class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/65 text-white text-[11px] font-semibold backdrop-blur-sm">
+                Tap to inspect
+              </span>
+            </div>
+
+            <div class="p-2.5 grid grid-cols-4 gap-1.5 border-t border-slate-100">
+              <button type="button" onclick="openCamera(${idx})"
+                class="py-2 px-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold active:scale-95 transition">
+                Rescan
+              </button>
+              <button type="button" onclick="openCropModal(${idx})"
+                class="py-2 px-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold active:scale-95 transition">
+                Crop
+              </button>
+              <button type="button" onclick="rotatePage(${idx})"
+                class="py-2 px-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold active:scale-95 transition">
+                Rotate
+              </button>
+              <button type="button" onclick="togglePageFilter(${idx})"
+                class="py-2 px-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold active:scale-95 transition">
+                ${page.filter === 'bw' ? 'B&W' : 'Color'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.movePage = function (idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= state.pages.length) return;
+      const tmp = state.pages[idx];
+      state.pages[idx] = state.pages[target];
+      state.pages[target] = tmp;
+      renderReviewGrid();
+    };
+
+    window.deletePage = function (idx) {
+      state.pages.splice(idx, 1);
+      renderReviewGrid();
+      showToast('Page removed', 'info');
+    };
+
+    window.rotatePage = function (idx) {
+      const page = state.pages[idx];
+      if (!page) return;
+      page.rotation = (page.rotation + 90) % 360;
+      renderReviewGrid();
+    };
+
+    window.togglePageFilter = function (idx) {
+      const page = state.pages[idx];
+      if (!page) return;
+      page.filter = page.filter === 'bw' ? 'color' : 'bw';
+      renderReviewGrid();
+    };
+
+    window.openInspectModal = function (idx) {
+      const page = state.pages[idx];
+      if (!page) return;
+      document.getElementById('inspectTitle').textContent = `Page ${idx + 1} (${page.cropType})`;
+      const img = document.getElementById('inspectImg');
+      img.src = getPageDisplaySrc(page);
+      img.style.transform = `rotate(${page.rotation}deg)`;
+      document.getElementById('inspectModal').classList.remove('hidden');
+    };
+
+    // =========================================================================
+    // MANUAL 4-CORNER TAP-TO-SNAP CROP EDITOR
+    // =========================================================================
+    function renderCropOverlay() {
+      const img = document.getElementById('cropSourceImg');
+      const svg = document.getElementById('cropSvg');
+      const poly = document.getElementById('cropPoly');
+      if (!img || !svg || !poly || !state.cropEditCorners) return;
+
+      const w = img.clientWidth;
+      const h = img.clientHeight;
+      if (!w || !h) return;
+
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const pts = state.cropEditCorners.map(p => ({ x: p.x * w, y: p.y * h }));
+      poly.setAttribute('points', pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+
+      pts.forEach((p, idx) => {
+        const c = document.getElementById(`cropHandle${idx}`);
+        const t = document.getElementById(`cropLabel${idx}`);
+        if (c) { c.setAttribute('cx', p.x.toFixed(1)); c.setAttribute('cy', p.y.toFixed(1)); }
+        if (t) { t.setAttribute('x', p.x.toFixed(1)); t.setAttribute('y', p.y.toFixed(1)); }
+      });
+    }
+
+    window.openCropModal = function (idx) {
+      const page = state.pages[idx];
+      if (!page) return;
+      state.cropEditIndex = idx;
+      state.cropEditCorners = page.corners
+        ? page.corners.map(p => ({ x: p.x, y: p.y }))
+        : [{ x: 0.04, y: 0.04 }, { x: 0.96, y: 0.04 }, { x: 0.96, y: 0.96 }, { x: 0.04, y: 0.96 }];
+
+      document.getElementById('cropModalTitle').textContent = `Adjust Corners — Page ${idx + 1}`;
+      const img = document.getElementById('cropSourceImg');
+      img.onload = () => {
+        requestAnimationFrame(renderCropOverlay);
+      };
+      img.src = page.rawDataUrl;
+      document.getElementById('cropModal').classList.remove('hidden');
+      setTimeout(renderCropOverlay, 60);
+    };
+
+    (function setupCropModalTouch() {
+      const svg = document.getElementById('cropSvg');
+      const img = document.getElementById('cropSourceImg');
+      let activeIdx = -1;
+
+      function getNormPt(e) {
+        const rect = img.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+          y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+        };
+      }
+
+      function onDown(e) {
+        if (!state.cropEditCorners) return;
+        const pt = getNormPt(e);
+        if (!pt) return;
+        e.preventDefault();
+
+        // Check if dragging an existing circle first
+        let nearest = -1;
+        let minDist = 0.14;
+        state.cropEditCorners.forEach((c, idx) => {
+          const d = Math.hypot(c.x - pt.x, c.y - pt.y);
+          if (d < minDist) { minDist = d; nearest = idx; }
+        });
+
+        // Otherwise tap-to-snap the corner of that quadrant (TL, TR, BR, BL)
+        if (nearest !== -1) {
+          activeIdx = nearest;
+        } else if (pt.x < 0.5 && pt.y < 0.5) {
+          activeIdx = 0;
+        } else if (pt.x >= 0.5 && pt.y < 0.5) {
+          activeIdx = 1;
+        } else if (pt.x >= 0.5 && pt.y >= 0.5) {
+          activeIdx = 2;
+        } else {
+          activeIdx = 3;
+        }
+
+        state.cropEditCorners[activeIdx] = pt;
+        renderCropOverlay();
+      }
+
+      function onMove(e) {
+        if (activeIdx === -1 || !state.cropEditCorners) return;
+        const pt = getNormPt(e);
+        if (!pt) return;
+        e.preventDefault();
+        state.cropEditCorners[activeIdx] = pt;
+        renderCropOverlay();
+      }
+
+      function onUp() {
+        activeIdx = -1;
+      }
+
+      svg.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      svg.addEventListener('touchstart', onDown, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+      window.addEventListener('resize', () => {
+        if (!document.getElementById('cropModal').classList.contains('hidden')) {
+          renderCropOverlay();
+        }
+      });
+    })();
+
+    // =========================================================================
+    // SINGLE A4 PDF COMPILATION & WHATSAPP SHARE
+    // =========================================================================
+    async function getRotatedDataUrl(dataUrl, rotation) {
+      if (!rotation) return dataUrl;
+      const img = await loadImage(dataUrl);
+      const canvas = document.createElement('canvas');
+      if (rotation === 90 || rotation === 270) {
+        canvas.width = img.naturalHeight;
+        canvas.height = img.naturalWidth;
+      } else {
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      return canvas.toDataURL('image/jpeg', 0.86);
+    }
+
+    async function buildPdfBlob() {
+      if (state.pages.length === 0) return null;
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+      const pageW = 210;
+      const pageH = 297;
+
+      for (let i = 0; i < state.pages.length; i++) {
+        if (i > 0) pdf.addPage('a4', 'portrait');
+        const page = state.pages[i];
+        const finalUrl = await getRotatedDataUrl(getPageDisplaySrc(page), page.rotation);
+        const img = await loadImage(finalUrl);
+
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const pageAspect = pageW / pageH;
+        let drawW = pageW;
+        let drawH = pageH;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        if (imgAspect > pageAspect) {
+          drawW = pageW;
+          drawH = pageW / imgAspect;
+          offsetY = (pageH - drawH) / 2;
+        } else {
+          drawH = pageH;
+          drawW = pageH * imgAspect;
+          offsetX = (pageW - drawW) / 2;
+        }
+
+        pdf.addImage(finalUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+      }
+
+      return pdf.output('blob');
+    }
+
+    function getCleanPdfFileName() {
+      const raw = (document.getElementById('pdfFileName')?.value || '').trim();
+      const safe = raw.replace(/[^a-zA-Z0-9_\-\s]/g, '').replace(/\s+/g, '_') || initBatchFileName(false);
+      return safe.endsWith('.pdf') ? safe : `${safe}.pdf`;
+    }
+
+    async function exportPdf(shareMode = true) {
+      if (state.pages.length === 0) {
+        showToast('Please scan at least 1 page first', 'warn');
+        return;
+      }
+      if (state.isProcessing) {
+        showToast('Finishing background crop, please wait 1 second...', 'info');
+        return;
+      }
+
+      const btn = document.getElementById(shareMode ? 'btnShareWhatsApp' : 'btnDownloadPdf');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span>Building PDF...</span>';
+
+      try {
+        const blob = await buildPdfBlob();
+        const fileName = getCleanPdfFileName();
+        const file = new File([blob], fileName, { type: 'application/pdf' });
+
+        if (shareMode && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: fileName,
+            text: `Scanned Document (${state.pages.length} pages)`,
+            files: [file]
+          });
+          showToast('Shared PDF successfully!', 'success');
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          showToast(shareMode ? 'Direct share unavailable — PDF downloaded!' : `Saved ${fileName}`, 'success');
+        }
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          console.error('Export PDF Error:', err);
+          showToast('Could not generate PDF. Please try again.', 'error');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('btnStartScan').addEventListener('click', () => openCamera(null));
+    document.getElementById('btnResumeDraft').addEventListener('click', () => switchView('review'));
+
+    // Camera Listeners
+    document.getElementById('btnCameraClose').addEventListener('click', () => {
+      switchView(state.pages.length > 0 ? 'review' : 'home');
+    });
     document.getElementById('btnCameraTorch').addEventListener('click', toggleTorch);
     document.getElementById('btnToggleAutoCapture').addEventListener('click', toggleAutoCapture);
     document.getElementById('btnToggleLockCorners').addEventListener('click', () => toggleLiveCornerLock());
     document.getElementById('btnShutter').addEventListener('click', captureFrame);
-<!-- ... existing code ... -->
+    document.getElementById('btnCameraSubmit').addEventListener('click', () => switchView('review'));
+    document.getElementById('lastThumbWrap').addEventListener('click', () => switchView('review'));
+
     // Review Screen Listeners
     document.getElementById('btnBackToHome').addEventListener('click', () => switchView('home'));
     document.getElementById('btnNextBatch').addEventListener('click', startNextBatch);
     document.getElementById('btnAddMorePages').addEventListener('click', () => openCamera(null));
-<!-- ... existing code ... -->
+    document.getElementById('btnShareWhatsApp').addEventListener('click', () => exportPdf(true));
+    document.getElementById('btnDownloadPdf').addEventListener('click', () => exportPdf(false));
+
+    document.getElementById('btnAllColor').addEventListener('click', () => {
+      state.pages.forEach(p => p.filter = 'color');
+      document.getElementById('btnAllColor').className = 'flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold transition';
+      document.getElementById('btnAllBW').className = 'flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold transition';
+      renderReviewGrid();
+    });
+
+    document.getElementById('btnAllBW').addEventListener('click', () => {
+      state.pages.forEach(p => p.filter = 'bw');
+      document.getElementById('btnAllBW').className = 'flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold transition';
+      document.getElementById('btnAllColor').className = 'flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold transition';
+      renderReviewGrid();
+    });
+
+    // Inspect Modal Listener
+    document.getElementById('btnCloseInspect').addEventListener('click', () => {
+      document.getElementById('inspectModal').classList.add('hidden');
+    });
+
+    // Manual Crop Modal Listeners
+    document.getElementById('btnCropCancel').addEventListener('click', () => {
+      document.getElementById('cropModal').classList.add('hidden');
+      state.cropEditIndex = null;
+    });
+
+    document.getElementById('btnCropFull').addEventListener('click', () => {
+      state.cropEditCorners = [{ x: 0.01, y: 0.01 }, { x: 0.99, y: 0.01 }, { x: 0.99, y: 0.99 }, { x: 0.01, y: 0.99 }];
+      renderCropOverlay();
+    });
+
+    document.getElementById('btnCropAuto').addEventListener('click', async () => {
+      const page = state.pages[state.cropEditIndex];
+      if (!page || !state.cvReady || typeof cv === 'undefined' || !cv.Mat) return;
+      const img = await loadImage(page.rawDataUrl);
+      const c = document.createElement('canvas');
+      const w = Math.min(640, img.naturalWidth);
+      const h = Math.round(img.naturalHeight * (w / img.naturalWidth));
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      let mat = null;
+      try {
+        mat = cv.imread(c);
+        const autoQuad = detectDocumentCorners(mat, false);
+        if (autoQuad) {
+          state.cropEditCorners = autoQuad;
+          renderCropOverlay();
+          showToast('Auto-detected corners!', 'success');
+        } else {
+          showToast('Could not auto-detect — tap corners manually', 'warn');
+        }
+      } finally {
+        if (mat) mat.delete();
+      }
+    });
+
+    document.getElementById('btnCropApply').addEventListener('click', async () => {
+      const idx = state.cropEditIndex;
+      const page = state.pages[idx];
+      if (!page || !state.cropEditCorners) return;
+
+      const btn = document.getElementById('btnCropApply');
+      btn.disabled = true;
+      btn.textContent = 'Applying...';
+
+      try {
+        const res = await warpAndEnhancePage(page.rawDataUrl, state.cropEditCorners, true);
+        page.colorDataUrl = res.colorDataUrl;
+        page.bwDataUrl = res.bwDataUrl;
+        page.corners = res.corners;
+        page.cropType = 'Manual Crop';
+        page.status = 'done';
+        document.getElementById('cropModal').classList.add('hidden');
+        state.cropEditIndex = null;
+        renderReviewGrid();
+        showToast(`Page ${idx + 1} cropped & straightened!`, 'success');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Apply Crop & Straighten';
+      }
+    });
+  </script>
+
+  <!-- Load OpenCV.js asynchronously (100% client-side, no API key) -->
+  <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady()"></script>
+</body>
+</html>
