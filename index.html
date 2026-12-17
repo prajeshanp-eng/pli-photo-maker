@@ -2,215 +2,1432 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Passport Photo Maker (3.5x4.5cm, Max 50KB)</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>QuickScan Pro — High-Speed Document Scanner</title>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- jsPDF for fast client-side PDF generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
   <style>
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      max-width: 500px;
-      margin: 0 auto;
-      padding: 16px;
-      background: #f4f6f8;
-      color: #222;
-      text-align: center;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
     }
-    .card {
-      background: #fff;
-      padding: 18px;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+
+    /* Smooth shutter flash animation */
+    @keyframes shutterFlash {
+      0% { opacity: 0.9; }
+      100% { opacity: 0; }
     }
-    h2 { margin-top: 0; font-size: 1.25rem; }
-    .sub { font-size: 0.85rem; color: #555; margin-bottom: 16px; }
-    .btn-group { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 12px 0; }
-    button, .file-btn {
-      background: #0d6efd;
-      color: #fff;
-      border: none;
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      cursor: pointer;
-      display: inline-block;
+    .animate-flash {
+      animation: shutterFlash 0.25s ease-out forwards;
     }
-    button.secondary { background: #198754; }
-    button.dark { background: #333; }
-    button:disabled { background: #aaa; cursor: not-allowed; }
-    input[type="file"] { display: none; }
-    .crop-container {
-      max-height: 360px;
-      margin: 14px 0;
-      display: none;
-      background: #000;
-      border-radius: 8px;
-      overflow: hidden;
+
+    /* Pulse ring for camera trigger */
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45); }
+      50% { transform: scale(1.03); box-shadow: 0 0 0 18px rgba(37, 99, 235, 0); }
     }
-    #imagePreview { max-width: 100%; display: block; }
-    #resultSection { display: none; margin-top: 16px; border-top: 1px solid #eee; padding-top: 14px; }
-    #finalImg {
-      width: 165px;
-      height: 212px;
-      border: 2px solid #ccc;
-      border-radius: 4px;
-      object-fit: contain;
+    .btn-pulse {
+      animation: softPulse 2.4s infinite;
     }
-    .info { font-size: 0.88rem; color: #198754; font-weight: 600; margin: 8px 0; }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
   </style>
 </head>
-<body>
-  <div class="card">
-    <h2>Passport Photo Maker</h2>
-    <div class="sub">413×531 px (3.5×4.5 cm) • 300 DPI • JPEG &lt; 50 KB</div>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col selection:bg-blue-100">
 
-    <div class="btn-group">
-      <label class="file-btn">
-        📷 Camera
-        <input type="file" id="cameraInput" accept="image/*" capture="environment" />
-      </label>
-      <label class="file-btn" style="background:#6c757d;">
-        🖼️ Gallery / File
-        <input type="file" id="fileInput" accept="image/*" />
-      </label>
-    </div>
+  <!-- Hidden file input for gallery fallback -->
+  <input type="file" id="galleryInput" accept="image/*" multiple class="hidden" />
 
-    <div class="crop-container" id="cropContainer">
-      <img id="imagePreview" alt="Preview" />
-    </div>
+  <!-- Offscreen processing canvas -->
+  <canvas id="captureCanvas" class="hidden"></canvas>
 
-    <div id="cropControls" style="display:none;">
-      <button id="cropBtn">✂️ Crop & Compress (&lt; 50 KB)</button>
-    </div>
+  <!-- Toast Notification Banner (Non-blocking replacement for alert) -->
+  <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-[92%] max-w-md flex flex-col gap-2"></div>
 
-    <div id="resultSection">
-      <img id="finalImg" alt="Final Passport Photo" />
-      <div class="info" id="fileInfo"></div>
-      <div class="btn-group">
-        <button id="shareBtn" class="secondary">📤 Share (WhatsApp / Mail)</button>
-        <button id="downloadBtn" class="dark">⬇️ Download JPEG</button>
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: LAUNCH / HOME SCREEN                                          -->
+  <!-- ===================================================================== -->
+  <section id="viewHome" class="flex-1 flex flex-col justify-between p-6 max-w-lg mx-auto w-full">
+    <!-- Top Header -->
+    <header class="flex items-center justify-between pt-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/20">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2M3 17v2a2 2 0 002 2h2m14-4v2a2 2 0 01-2 2h-2M7 12h10" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg tracking-tight text-slate-900 leading-none">QuickScan Pro</h1>
+          <p class="text-xs text-slate-500 font-medium mt-0.5">Auto-Crop &amp; Multi-Page PDF</p>
+        </div>
       </div>
+
+      <!-- OpenCV Engine Status Pill -->
+      <div id="cvBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+        <span>Loading AI Crop...</span>
+      </div>
+    </header>
+
+    <!-- Center Hero Action -->
+    <main class="my-auto flex flex-col items-center text-center py-8">
+      <div class="mb-6">
+        <span class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold tracking-wide uppercase mb-3">
+          Fast Batch Mode • 8–20+ Pages
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+          Tap Camera to Start Scanning
+        </h2>
+        <p class="text-sm text-slate-500 mt-2 max-w-xs mx-auto leading-relaxed">
+          Snap pages continuously. Auto-straightening &amp; clean enhancement run silently in the background.
+        </p>
+      </div>
+
+      <!-- Large Prominent Camera Button -->
+      <button id="btnStartCamera" type="button"
+        class="btn-pulse group relative w-40 h-40 rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex flex-col items-center justify-center shadow-2xl shadow-blue-600/35 active:scale-95 transition-transform duration-150 focus:outline-none">
+        <div class="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+          <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+        </div>
+        <span class="font-bold text-sm tracking-wide">SCAN NOW</span>
+      </button>
+
+      <!-- Resume Session Button (Visible if user already has scanned pages) -->
+      <button id="btnResumeSession" type="button"
+        class="hidden mt-6 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm shadow-md hover:bg-emerald-700 active:scale-95 transition">
+        Review Scanned Pages (<span id="homePageCount">0</span>) →
+      </button>
+
+      <!-- Secondary Gallery Import Option -->
+      <button id="btnImportGallery" type="button"
+        class="mt-6 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white border border-slate-200 text-slate-700 font-semibold text-sm shadow-sm hover:bg-slate-50 active:scale-95 transition">
+        <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span>Upload Photos from Gallery</span>
+      </button>
+    </main>
+
+    <!-- Bottom Feature Highlights -->
+    <footer class="grid grid-cols-3 gap-2 pt-2 pb-2 text-center">
+      <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+        <div class="text-blue-600 font-bold text-xs">Auto De-Skew</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Straightens tilt</div>
+      </div>
+      <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+        <div class="text-blue-600 font-bold text-xs">Page Replace</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Rescan any page</div>
+      </div>
+      <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+        <div class="text-emerald-600 font-bold text-xs">WhatsApp PDF</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">1-Tap Direct Share</div>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: FULL-SCREEN RAPID CAMERA CAPTURE MODE                         -->
+  <!-- ===================================================================== -->
+  <section id="viewCamera" class="hidden fixed inset-0 z-40 bg-black text-white flex flex-col justify-between select-none">
+    <!-- Camera Flash Overlay -->
+    <div id="shutterFlash" class="pointer-events-none fixed inset-0 bg-white opacity-0 z-50"></div>
+
+    <!-- Top Camera Bar -->
+    <div class="relative z-20 flex items-center justify-between px-4 pt-4 pb-3 bg-gradient-to-b from-black/80 to-transparent">
+      <button id="btnCloseCamera" type="button"
+        class="p-2.5 rounded-full bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition"
+        aria-label="Close Camera">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <!-- Mode / Page Counter Pill -->
+      <div id="cameraStatusPill" class="px-4 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 flex items-center gap-2">
+        <span id="cameraStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span id="cameraStatusText" class="text-sm font-bold tracking-wide">Pages Scanned: 0</span>
+      </div>
+
+      <!-- Torch / Flash Toggle (if supported) or Gallery Quick Pick -->
+      <button id="btnCameraTorch" type="button"
+        class="p-2.5 rounded-full bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition"
+        title="Toggle Flash">
+        <svg id="torchIcon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Live Video Viewport -->
+    <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
+      <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+      <!-- Subtle Document Framing Guide Overlay -->
+      <div class="pointer-events-none absolute inset-6 sm:inset-12 border-2 border-white/25 rounded-2xl flex flex-col justify-between p-3">
+        <div class="flex justify-between">
+          <span class="w-6 h-6 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></span>
+          <span class="w-6 h-6 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></span>
+        </div>
+        <div class="text-center">
+          <span id="cameraHintText" class="px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm text-xs font-medium text-white/90">
+            Align document inside frame • Tap shutter rapidly
+          </span>
+        </div>
+        <div class="flex justify-between">
+          <span class="w-6 h-6 border-b-4 border-l-4 border-blue-400 rounded-bl-lg"></span>
+          <span class="w-6 h-6 border-b-4 border-r-4 border-blue-400 rounded-br-lg"></span>
+        </div>
+      </div>
+
+      <!-- Camera Permission Error Fallback -->
+      <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-6 text-center z-30">
+        <div class="w-16 h-16 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <h3 class="text-lg font-bold text-white">Camera Access Unavailable</h3>
+        <p id="cameraErrorMsg" class="text-sm text-slate-300 mt-1 max-w-xs">
+          Please allow camera permissions in your browser settings or upload document photos directly.
+        </p>
+        <button id="btnFallbackUpload" type="button"
+          class="mt-5 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm shadow-lg active:scale-95 transition">
+          Choose Photos from Gallery
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Camera Controls -->
+    <div class="relative z-20 px-5 pt-4 pb-7 bg-gradient-to-t from-black/95 via-black/80 to-transparent flex items-center justify-between gap-4">
+      <!-- Left: Last Captured Thumbnail + Processing Spinner -->
+      <div class="w-24 flex items-center justify-start">
+        <div id="lastThumbWrapper" class="hidden relative w-14 h-18 rounded-xl overflow-hidden border-2 border-white/80 bg-slate-800 shadow-lg cursor-pointer">
+          <img id="lastThumbImg" src="" alt="Last scan" class="w-full h-16 object-cover" />
+          <div id="lastThumbSpinner" class="hidden absolute inset-0 bg-black/55 flex items-center justify-center">
+            <svg class="w-5 h-5 text-blue-400 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+          </div>
+          <span id="lastThumbBadge" class="absolute bottom-0.5 right-0.5 px-1.5 py-0.2 bg-blue-600 text-[10px] font-bold rounded">
+            1
+          </span>
+        </div>
+      </div>
+
+      <!-- Center: Large Rapid Shutter Button -->
+      <button id="btnShutter" type="button"
+        class="w-20 h-20 rounded-full border-4 border-white p-1 flex items-center justify-center active:scale-90 transition-transform duration-100 focus:outline-none shadow-2xl"
+        aria-label="Capture Page">
+        <span class="w-full h-full rounded-full bg-white block"></span>
+      </button>
+
+      <!-- Right: Submit / Done Button -->
+      <div class="w-28 flex items-center justify-end">
+        <button id="btnSubmitScans" type="button" disabled
+          class="opacity-40 pointer-events-none px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap">
+          <span id="submitBtnLabel">Submit</span>
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: REVIEW, IN-PLACE RESCAN & WHATSAPP PDF SHARE                  -->
+  <!-- ===================================================================== -->
+  <section id="viewReview" class="hidden flex-1 flex flex-col max-w-4xl mx-auto w-full pb-32">
+    <!-- Sticky Top Bar -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <button id="btnBackToHome" type="button"
+          class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition"
+          title="Back to Start">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div>
+          <h2 class="font-extrabold text-base sm:text-lg text-slate-900 leading-tight">
+            Review Document (<span id="reviewTotalCount">0</span> Pages)
+          </h2>
+          <p id="processingQueueStatus" class="text-xs text-slate-500">
+            All pages auto-cropped &amp; straightened
+          </p>
+        </div>
+      </div>
+
+      <!-- Add More Pages Button -->
+      <button id="btnAddMorePages" type="button"
+        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 font-bold text-xs sm:text-sm hover:bg-blue-100 active:scale-95 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>Add Pages</span>
+      </button>
+    </header>
+
+    <!-- Document Name & Enhancement Bar -->
+    <div class="px-4 pt-4">
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex-1">
+          <label for="pdfFileName" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+            PDF File Name
+          </label>
+          <div class="flex items-center gap-1.5">
+            <input id="pdfFileName" type="text" value="Scanned_Document"
+              class="w-full text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <span class="text-xs font-bold text-slate-400">.pdf</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 self-end sm:self-center">
+          <button id="btnApplyAllBW" type="button"
+            class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition">
+            All B&amp;W Crisp
+          </button>
+          <button id="btnApplyAllColor" type="button"
+            class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition">
+            All Magic Color
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pages Grid -->
+    <main id="pagesGrid" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <!-- Dynamic Page Cards Rendered Here -->
+    </main>
+
+    <!-- Sticky Bottom Action Bar: WhatsApp Share & Download -->
+    <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 p-4 shadow-2xl">
+      <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center gap-2.5">
+        <!-- Primary: Share PDF to WhatsApp -->
+        <button id="btnShareWhatsApp" type="button"
+          class="w-full sm:flex-1 py-3.5 px-5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2.5 active:scale-[0.98] transition">
+          <!-- WhatsApp SVG Icon -->
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+            <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824zM12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.168L2.546 20.2c-.151.512.327.989.839.839l3.032-.892A9.953 9.953 0 0012 22c5.523 0 10-4.477 10-10S17.523 2 12 2z"/>
+          </svg>
+          <span id="shareBtnLabel">Share PDF to WhatsApp</span>
+        </button>
+
+        <!-- Secondary: Download PDF -->
+        <button id="btnDownloadPdf" type="button"
+          class="w-full sm:w-auto py-3.5 px-5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Download PDF</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full-Screen Zoom Modal for Inspecting a Scanned Page -->
+  <div id="zoomModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col justify-between p-4">
+    <div class="flex items-center justify-between text-white">
+      <span id="zoomModalTitle" class="font-bold text-base">Page 1</span>
+      <button id="btnCloseZoom" type="button" class="p-2 rounded-full bg-white/15 hover:bg-white/25">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div class="flex-1 flex items-center justify-center overflow-auto my-3">
+      <img id="zoomModalImg" src="" alt="Full Page Preview" class="max-h-full max-w-full rounded-lg shadow-2xl object-contain" />
+    </div>
+    <div class="flex justify-center">
+      <button id="btnZoomRescan" type="button"
+        class="px-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm shadow-lg active:scale-95 transition">
+        Rescan This Page
+      </button>
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC + BACKGROUND OPENCV DOCUMENT PIPELINE               -->
+  <!-- ===================================================================== -->
   <script>
-    const TARGET_W = 413;
-    const TARGET_H = 531;
-    const MAX_BYTES = 49 * 1024; // 49 KB safe limit (under 50 KB)
+    /**
+     * Global App State
+     */
+    const state = {
+      pages: [], // Array of page objects: { id, rawDataUrl, colorDataUrl, bwDataUrl, mode: 'color'|'bw', rotation: 0, processing: boolean, cropped: boolean }
+      cvReady: false,
+      mediaStream: null,
+      torchOn: false,
+      rescanIndex: null, // null = normal append mode; integer = replacing page at index
+      processingQueue: [],
+      isWorkerBusy: false,
+      zoomedPageIndex: null,
+      audioCtx: null
+    };
 
-    let cropper = null;
-    let finalBlob = null;
-    let finalFile = null;
+    // DOM Element References
+    const viewHome = document.getElementById('viewHome');
+    const viewCamera = document.getElementById('viewCamera');
+    const viewReview = document.getElementById('viewReview');
+    const cameraVideo = document.getElementById('cameraVideo');
+    const captureCanvas = document.getElementById('captureCanvas');
+    const shutterFlash = document.getElementById('shutterFlash');
+    const pagesGrid = document.getElementById('pagesGrid');
+    const toastContainer = document.getElementById('toastContainer');
+    const cvBadge = document.getElementById('cvBadge');
 
-    const cameraInput = document.getElementById('cameraInput');
-    const fileInput = document.getElementById('fileInput');
-    const imagePreview = document.getElementById('imagePreview');
-    const cropContainer = document.getElementById('cropContainer');
-    const cropControls = document.getElementById('cropControls');
-    const resultSection = document.getElementById('resultSection');
-    const finalImg = document.getElementById('finalImg');
-    const fileInfo = document.getElementById('fileInfo');
-
-    function handleFileSelect(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        imagePreview.src = event.target.result;
-        cropContainer.style.display = 'block';
-        cropControls.style.display = 'block';
-        resultSection.style.display = 'none';
-
-        if (cropper) cropper.destroy();
-        cropper = new Cropper(imagePreview, {
-          aspectRatio: 413 / 531,
-          viewMode: 1,
-          autoCropArea: 0.85,
-          responsive: true,
-        });
+    /**
+     * Callback fired when OpenCV.js finishes loading asynchronously
+     */
+    window.onOpenCvReady = function () {
+      const markReady = () => {
+        state.cvReady = true;
+        if (cvBadge) {
+          cvBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          cvBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>AI Crop Ready</span>';
+        }
       };
-      reader.readAsDataURL(file);
-    }
 
-    cameraInput.addEventListener('change', handleFileSelect);
-    fileInput.addEventListener('change', handleFileSelect);
-
-    // JPEG JFIF header-il 300 DPI set cheyyanulla function
-    async function setJpegDpi(blob, dpi = 300) {
-      const buffer = await blob.arrayBuffer();
-      const view = new Uint8Array(buffer);
-      // JFIF APP0 marker check (FF E0 ... JFIF)
-      if (view[2] === 0xFF && view[3] === 0xE0 && view[6] === 0x4A && view[7] === 0x46) {
-        view[13] = 1; // units: pixels per inch
-        view[14] = (dpi >> 8) & 0xFF;
-        view[15] = dpi & 0xFF;
-        view[16] = (dpi >> 8) & 0xFF;
-        view[17] = dpi & 0xFF;
+      if (typeof cv !== 'undefined') {
+        if (cv.Mat) {
+          markReady();
+        } else {
+          cv.onRuntimeInitialized = markReady;
+        }
       }
-      return new Blob([view], { type: 'image/jpeg' });
+    };
+
+    /**
+     * Non-blocking Toast Notification Helper
+     */
+    function showToast(message, type = 'info') {
+      if (!toastContainer) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg text-center transition-all duration-200`;
+      el.textContent = message;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 200);
+      }, 2200);
     }
 
-    function canvasToBlob(canvas, quality) {
-      return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    /**
+     * View Switcher (home | camera | review)
+     */
+    function switchView(viewName) {
+      viewHome.classList.toggle('hidden', viewName !== 'home');
+      viewCamera.classList.toggle('hidden', viewName !== 'camera');
+      viewReview.classList.toggle('hidden', viewName !== 'review');
+
+      if (viewName !== 'camera') {
+        stopCameraStream();
+      }
+      if (viewName === 'home') {
+        updateHomeResumeButton();
+      } else if (viewName === 'review') {
+        renderReviewGrid();
+      }
     }
 
-    document.getElementById('cropBtn').addEventListener('click', async () => {
-      if (!cropper) return;
+    /**
+     * Show/Hide "Resume Session" Button on Home Screen
+     */
+    function updateHomeResumeButton() {
+      const btn = document.getElementById('btnResumeSession');
+      const countEl = document.getElementById('homePageCount');
+      if (!btn || !countEl) return;
+      if (state.pages.length > 0) {
+        btn.classList.remove('hidden');
+        countEl.textContent = state.pages.length;
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
 
-      const canvas = cropper.getCroppedCanvas({
-        width: TARGET_W,
-        height: TARGET_H,
-        fillColor: '#ffffff',
-        imageSmoothingEnabled: true,
-        imageSmoothingQuality: 'high',
-      });
+    /**
+     * Open Full-Screen Live Camera (rescanIndex = null for batch mode, integer for replacing a page)
+     */
+    async function openCamera(rescanIndex = null) {
+      state.rescanIndex = rescanIndex;
+      const errBox = document.getElementById('cameraErrorBox');
+      if (errBox) errBox.classList.add('hidden');
 
-      // 50 KB-kku thazhe aakunnath vare quality kurachu nokkukaa
-      let quality = 0.92;
-      let blob = await canvasToBlob(canvas, quality);
+      switchView('camera');
+      updateCameraUI();
 
-      while (blob.size > MAX_BYTES && quality > 0.1) {
-        quality -= 0.05;
-        blob = await canvasToBlob(canvas, quality);
+      try {
+        stopCameraStream();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        state.mediaStream = stream;
+        cameraVideo.srcObject = stream;
+        await cameraVideo.play();
+      } catch (err) {
+        console.warn('Camera access failed:', err);
+        if (errBox) errBox.classList.remove('hidden');
+        const msg = document.getElementById('cameraErrorMsg');
+        if (msg) {
+          msg.textContent = 'Could not open rear camera. Please allow camera permission or upload photos from your gallery.';
+        }
+      }
+    }
+
+    /**
+     * Stop Active Camera Stream & Release Hardware
+     */
+    function stopCameraStream() {
+      if (state.mediaStream) {
+        state.mediaStream.getTracks().forEach(track => track.stop());
+        state.mediaStream = null;
+      }
+      if (cameraVideo) {
+        cameraVideo.srcObject = null;
+      }
+      state.torchOn = false;
+    }
+
+    /**
+     * Toggle Device Flashlight / Torch (if supported by camera track)
+     */
+    async function toggleTorch() {
+      if (!state.mediaStream) {
+        showToast('Open the camera first to toggle flash', 'info');
+        return;
+      }
+      const track = state.mediaStream.getVideoTracks()[0];
+      if (!track || typeof track.getCapabilities !== 'function') {
+        showToast('Flashlight not supported on this device', 'warning');
+        return;
+      }
+      const capabilities = track.getCapabilities();
+      if (!capabilities.torch) {
+        showToast('Flashlight not available on this camera', 'warning');
+        return;
+      }
+      try {
+        state.torchOn = !state.torchOn;
+        await track.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+        const icon = document.getElementById('torchIcon');
+        if (icon) {
+          icon.classList.toggle('text-amber-400', state.torchOn);
+        }
+        showToast(state.torchOn ? 'Flash ON' : 'Flash OFF', 'info');
+      } catch (err) {
+        console.warn('Torch toggle error:', err);
+        showToast('Could not toggle flashlight', 'warning');
+      }
+    }
+
+    /**
+     * Update Camera Header, Submit Counter & Thumbnail Badges
+     */
+    function updateCameraUI() {
+      const statusText = document.getElementById('cameraStatusText');
+      const statusDot = document.getElementById('cameraStatusDot');
+      const hintText = document.getElementById('cameraHintText');
+      const submitBtn = document.getElementById('btnSubmitScans');
+      const submitBtnLabel = document.getElementById('submitBtnLabel');
+      const thumbWrap = document.getElementById('lastThumbWrapper');
+      const thumbImg = document.getElementById('lastThumbImg');
+      const thumbSpinner = document.getElementById('lastThumbSpinner');
+      const thumbBadge = document.getElementById('lastThumbBadge');
+
+      if (state.rescanIndex !== null) {
+        statusText.textContent = `Rescanning Page ${state.rescanIndex + 1}`;
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping';
+        hintText.textContent = `Capture clear replacement for Page ${state.rescanIndex + 1}`;
+      } else {
+        statusText.textContent = `Pages Scanned: ${state.pages.length}`;
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        hintText.textContent = 'Align document inside frame • Tap shutter rapidly';
       }
 
-      finalBlob = await setJpegDpi(blob, 300);
-      finalFile = new File([finalBlob], 'passport_photo.jpg', { type: 'image/jpeg' });
+      if (submitBtnLabel) {
+        submitBtnLabel.textContent = state.pages.length > 0 ? `Submit (${state.pages.length})` : 'Submit';
+      }
 
-      const sizeKB = (finalBlob.size / 1024).toFixed(1);
-      finalImg.src = URL.createObjectURL(finalBlob);
-      fileInfo.textContent = `Ready: 413×531 px | 300 DPI | ${sizeKB} KB`;
-      resultSection.style.display = 'block';
-    });
+      if (state.pages.length > 0) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-40', 'pointer-events-none');
 
-    // Mobile Share (WhatsApp, Gmail, etc.)
-    document.getElementById('shareBtn').addEventListener('click', async () => {
-      if (!finalFile) return;
+        const latestPage = state.rescanIndex !== null
+          ? state.pages[state.rescanIndex]
+          : state.pages[state.pages.length - 1];
 
-      if (navigator.canShare && navigator.canShare({ files: [finalFile] })) {
-        try {
-          await navigator.share({
-            files: [finalFile],
-            title: 'Passport Photo',
-            text: 'Passport photo (413x531px, 300 DPI, <50KB)',
-          });
-        } catch (err) {
-          console.log('Share cancelled or failed:', err);
+        if (latestPage) {
+          thumbWrap.classList.remove('hidden');
+          thumbImg.src = latestPage.mode === 'bw' ? latestPage.bwDataUrl : latestPage.colorDataUrl;
+          thumbBadge.textContent = state.rescanIndex !== null ? (state.rescanIndex + 1) : state.pages.length;
+          if (latestPage.processing) {
+            thumbSpinner.classList.remove('hidden');
+          } else {
+            thumbSpinner.classList.add('hidden');
+          }
         }
       } else {
-        alert('Direct file share ee browser-il support alla. Download button click cheythu manual aayi share cheyyuka.');
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-40', 'pointer-events-none');
+        thumbWrap.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Trigger Visual Shutter Flash, Haptic Vibration & Subtle Audio Click
+     */
+    function triggerShutterFeedback() {
+      shutterFlash.classList.remove('animate-flash');
+      void shutterFlash.offsetWidth; // trigger reflow
+      shutterFlash.classList.add('animate-flash');
+
+      // Subtle tactile vibration on mobile
+      if (navigator.vibrate) {
+        navigator.vibrate(25);
+      }
+
+      // Subtle camera click sound using Web Audio API (no external URLs)
+      try {
+        if (!state.audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            state.audioCtx = new AudioContextClass();
+          }
+        }
+        if (state.audioCtx) {
+          if (state.audioCtx.state === 'suspended') {
+            state.audioCtx.resume();
+          }
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(900, state.audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(220, state.audioCtx.currentTime + 0.045);
+          gain.gain.setValueAtTime(0.18, state.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.05);
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start();
+          osc.stop(state.audioCtx.currentTime + 0.05);
+        }
+      } catch (e) {
+        // Ignore audio errors on restricted devices
+      }
+    }
+
+    /**
+     * Capture Current Video Frame Instantly (Non-blocking)
+     */
+    function captureFrame() {
+      if (!cameraVideo.videoWidth || !cameraVideo.videoHeight) return;
+
+      triggerShutterFeedback();
+
+      // Downscale slightly if > 2000px for ultra-fast background processing & compact PDF
+      const maxDim = 1800;
+      let w = cameraVideo.videoWidth;
+      let h = cameraVideo.videoHeight;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+
+      captureCanvas.width = w;
+      captureCanvas.height = h;
+      const ctx = captureCanvas.getContext('2d');
+      ctx.drawImage(cameraVideo, 0, 0, w, h);
+
+      const rawDataUrl = captureCanvas.toDataURL('image/jpeg', 0.88);
+      const pageId = 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+
+      const newPageObj = {
+        id: pageId,
+        rawDataUrl: rawDataUrl,
+        colorDataUrl: rawDataUrl,
+        bwDataUrl: rawDataUrl,
+        mode: 'color', // default to Magic Color enhanced; user can toggle B&W anytime
+        rotation: 0,
+        processing: true,
+        cropped: false
+      };
+
+      // Check if we are replacing a specific page in-place (e.g., Rescan Page 4)
+      if (state.rescanIndex !== null && state.pages[state.rescanIndex]) {
+        const targetIdx = state.rescanIndex;
+        state.pages[targetIdx] = newPageObj;
+        enqueueBackgroundProcessing(pageId);
+        showToast(`Page ${targetIdx + 1} replaced! Auto-straightening...`, 'success');
+        state.rescanIndex = null;
+        // Return directly to review screen after in-place rescan
+        switchView('review');
+      } else {
+        // Rapid batch capture mode: append and stay in camera!
+        state.pages.push(newPageObj);
+        updateCameraUI();
+        enqueueBackgroundProcessing(pageId);
+        showToast(`Page ${state.pages.length} captured! Ready for next page`, 'success');
+      }
+    }
+
+    /**
+     * Background Async Processing Queue (Auto-Crop + Perspective De-Skew + Enhancement)
+     */
+    function enqueueBackgroundProcessing(pageId) {
+      state.processingQueue.push(pageId);
+      processNextInQueue();
+    }
+
+    async function processNextInQueue() {
+      if (state.isWorkerBusy || state.processingQueue.length === 0) return;
+      state.isWorkerBusy = true;
+
+      const pageId = state.processingQueue.shift();
+      const page = state.pages.find(p => p.id === pageId);
+
+      if (page) {
+        // Yield briefly to UI thread so shutter taps never lag
+        await new Promise(r => setTimeout(r, 40));
+        try {
+          const result = await autoCropAndEnhanceDocument(page.rawDataUrl);
+          page.colorDataUrl = result.colorDataUrl;
+          page.bwDataUrl = result.bwDataUrl;
+          page.cropped = result.cropped;
+        } catch (err) {
+          console.warn('Fallback enhancement used for page:', err);
+          const fallback = await fallbackCanvasEnhance(page.rawDataUrl);
+          page.colorDataUrl = fallback.colorDataUrl;
+          page.bwDataUrl = fallback.bwDataUrl;
+        } finally {
+          page.processing = false;
+          updateCameraUI();
+          if (!viewReview.classList.contains('hidden')) {
+            renderReviewGrid();
+          }
+        }
+      }
+
+      state.isWorkerBusy = false;
+      if (state.processingQueue.length > 0) {
+        processNextInQueue();
+      }
+    }
+
+    /**
+     * Core Computer Vision Pipeline (OpenCV.js 4-Point Contour Detection + Perspective Warp)
+     */
+    function autoCropAndEnhanceDocument(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          // If OpenCV isn't loaded yet, gracefully fall back to canvas enhancement
+          if (!state.cvReady || typeof cv === 'undefined') {
+            fallbackCanvasEnhance(dataUrl).then(resolve).catch(reject);
+            return;
+          }
+
+          let src = null, resized = null, gray = null, blurred = null, edged = null;
+          let contours = null, hierarchy = null, bestApprox = null;
+          let warped = null, dstColor = null, dstGray = null, dstBW = null;
+
+          try {
+            // Draw image onto temporary canvas
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = img.width;
+            tempCanvas.height = img.height;
+            const tCtx = tempCanvas.getContext('2d');
+            tCtx.drawImage(img, 0, 0);
+
+            src = cv.imread(tempCanvas);
+
+            // Resize copy for fast edge detection (height = 500px)
+            const detectHeight = 500;
+            const ratio = src.rows / detectHeight;
+            const detectWidth = Math.round(src.cols / ratio);
+            resized = new cv.Mat();
+            cv.resize(src, resized, new cv.Size(detectWidth, detectHeight), 0, 0, cv.INTER_AREA);
+
+            gray = new cv.Mat();
+            cv.cvtColor(resized, gray, cv.COLOR_RGBA2GRAY, 0);
+
+            blurred = new cv.Mat();
+            cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+
+            edged = new cv.Mat();
+            cv.Canny(blurred, edged, 60, 180);
+
+            // Dilate edges slightly to close small gaps in document borders
+            const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+            cv.dilate(edged, edged, kernel);
+            kernel.delete();
+
+            contours = new cv.MatVector();
+            hierarchy = new cv.Mat();
+            cv.findContours(edged, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+
+            // Find largest 4-corner polygon covering at least 18% of the frame
+            const minArea = (detectWidth * detectHeight) * 0.18;
+            let maxArea = 0;
+
+            for (let i = 0; i < contours.size(); i++) {
+              const cnt = contours.get(i);
+              const area = cv.contourArea(cnt);
+              if (area > minArea && area > maxArea) {
+                const peri = cv.arcLength(cnt, true);
+                const approx = new cv.Mat();
+                cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
+
+                if (approx.rows === 4 && cv.isContourConvex(approx)) {
+                  if (bestApprox) bestApprox.delete();
+                  bestApprox = approx;
+                  maxArea = area;
+                } else {
+                  approx.delete();
+                }
+              }
+              cnt.delete();
+            }
+
+            let croppedSuccess = false;
+
+            if (bestApprox) {
+              // Extract 4 points and scale back to original resolution
+              const pts = [];
+              for (let i = 0; i < 4; i++) {
+                pts.push({
+                  x: bestApprox.data32S[i * 2] * ratio,
+                  y: bestApprox.data32S[i * 2 + 1] * ratio
+                });
+              }
+
+              // Order points: [top-left, top-right, bottom-right, bottom-left]
+              const ordered = orderCornerPoints(pts);
+              const [tl, tr, br, bl] = ordered;
+
+              const widthTop = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+              const widthBottom = Math.hypot(br.x - bl.x, br.y - bl.y);
+              const maxWidth = Math.max(Math.round(widthTop), Math.round(widthBottom));
+
+              const heightLeft = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+              const heightRight = Math.hypot(br.x - tr.x, br.y - tr.y);
+              const maxHeight = Math.max(Math.round(heightLeft), Math.round(heightRight));
+
+              // Ensure reasonable output dimensions
+              if (maxWidth > 200 && maxHeight > 200) {
+                const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                  tl.x, tl.y,
+                  tr.x, tr.y,
+                  br.x, br.y,
+                  bl.x, bl.y
+                ]);
+                const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                  0, 0,
+                  maxWidth - 1, 0,
+                  maxWidth - 1, maxHeight - 1,
+                  0, maxHeight - 1
+                ]);
+
+                const M = cv.getPerspectiveTransform(srcTri, dstTri);
+                warped = new cv.Mat();
+                cv.warpPerspective(src, warped, M, new cv.Size(maxWidth, maxHeight), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar());
+
+                srcTri.delete();
+                dstTri.delete();
+                M.delete();
+                croppedSuccess = true;
+              }
+            }
+
+            // Use warped document if found, otherwise full frame
+            const workingMat = croppedSuccess ? warped : src;
+
+            // 1. Generate "Magic Color" Enhanced Version (boosted contrast + clean whites)
+            dstColor = new cv.Mat();
+            workingMat.convertTo(dstColor, -1, 1.18, 12); // alpha=1.18 contrast, beta=12 brightness
+            const colorCanvas = document.createElement('canvas');
+            cv.imshow(colorCanvas, dstColor);
+            const colorDataUrl = colorCanvas.toDataURL('image/jpeg', 0.85);
+
+            // 2. Generate Crisp Black & White Document Scan (Adaptive Thresholding)
+            dstGray = new cv.Mat();
+            cv.cvtColor(workingMat, dstGray, cv.COLOR_RGBA2GRAY, 0);
+            dstBW = new cv.Mat();
+            cv.adaptiveThreshold(dstGray, dstBW, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 21, 12);
+            const bwCanvas = document.createElement('canvas');
+            cv.imshow(bwCanvas, dstBW);
+            const bwDataUrl = bwCanvas.toDataURL('image/jpeg', 0.82);
+
+            resolve({
+              colorDataUrl,
+              bwDataUrl,
+              cropped: croppedSuccess
+            });
+          } catch (e) {
+            reject(e);
+          } finally {
+            // Free all OpenCV WASM heap memory
+            if (src) src.delete();
+            if (resized) resized.delete();
+            if (gray) gray.delete();
+            if (blurred) blurred.delete();
+            if (edged) edged.delete();
+            if (contours) contours.delete();
+            if (hierarchy) hierarchy.delete();
+            if (bestApprox) bestApprox.delete();
+            if (warped) warped.delete();
+            if (dstColor) dstColor.delete();
+            if (dstGray) dstGray.delete();
+            if (dstBW) dstBW.delete();
+          }
+        };
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
+    /**
+     * Order 4 points clockwise starting from Top-Left
+     */
+    function orderCornerPoints(pts) {
+      const sortedBySum = [...pts].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      const tl = sortedBySum[0];
+      const br = sortedBySum[3];
+
+      const sortedByDiff = [...pts].sort((a, b) => (a.y - a.x) - (b.y - b.x));
+      const tr = sortedByDiff[0];
+      const bl = sortedByDiff[3];
+
+      return [tl, tr, br, bl];
+    }
+
+    /**
+     * Fast Pure-Canvas Fallback Enhancement (used if OpenCV is still initializing)
+     */
+    function fallbackCanvasEnhance(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          const ctx = c.getContext('2d');
+
+          // Magic Color enhancement
+          ctx.filter = 'contrast(118%) brightness(106%) saturate(108%)';
+          ctx.drawImage(img, 0, 0);
+          const colorDataUrl = c.toDataURL('image/jpeg', 0.85);
+
+          // High-contrast B&W enhancement
+          ctx.filter = 'grayscale(100%) contrast(155%) brightness(112%)';
+          ctx.drawImage(img, 0, 0);
+          const bwDataUrl = c.toDataURL('image/jpeg', 0.82);
+
+          resolve({ colorDataUrl, bwDataUrl, cropped: false });
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    /**
+     * Render Review Grid with Page Cards, Rescan, Rotate, Filter & Delete
+     */
+    function renderReviewGrid() {
+      const countEl = document.getElementById('reviewTotalCount');
+      const queueStatusEl = document.getElementById('processingQueueStatus');
+      countEl.textContent = state.pages.length;
+
+      const stillProcessing = state.pages.filter(p => p.processing).length;
+      if (stillProcessing > 0) {
+        queueStatusEl.textContent = `Straightening & enhancing ${stillProcessing} page(s)...`;
+        queueStatusEl.className = 'text-xs text-blue-600 font-semibold animate-pulse';
+      } else {
+        queueStatusEl.textContent = 'Ready to share as single PDF';
+        queueStatusEl.className = 'text-xs text-emerald-600 font-medium';
+      }
+
+      if (state.pages.length === 0) {
+        pagesGrid.innerHTML = `
+          <div class="col-span-full py-16 text-center bg-white rounded-3xl border border-dashed border-slate-300 p-6">
+            <p class="text-slate-500 font-medium mb-4">No scanned pages yet.</p>
+            <button onclick="openCamera(null)" class="px-6 py-3 rounded-2xl bg-blue-600 text-white font-bold text-sm shadow-md">
+              Open Camera to Scan
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      pagesGrid.innerHTML = state.pages.map((page, index) => {
+        const displaySrc = page.mode === 'bw' ? page.bwDataUrl : page.colorDataUrl;
+        const pageNum = index + 1;
+
+        return `
+          <article class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col transition hover:shadow-md">
+            <!-- Card Top Header -->
+            <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">
+                  Page ${pageNum}
+                </span>
+                ${page.cropped
+                  ? `<span class="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Auto-Cropped</span>`
+                  : `<span class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">Enhanced</span>`
+                }
+              </div>
+
+              <!-- Move Up / Down & Delete -->
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="movePage(${index}, -1)" ${index === 0 ? 'disabled' : ''}
+                  class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 disabled:opacity-30" title="Move Earlier">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                  </svg>
+                </button>
+                <button type="button" onclick="movePage(${index}, 1)" ${index === state.pages.length - 1 ? 'disabled' : ''}
+                  class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 disabled:opacity-30" title="Move Later">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                <button type="button" onclick="deletePage(${index})"
+                  class="p-1.5 rounded-lg text-red-500 hover:bg-red-50" title="Delete Page">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Document Image Preview -->
+            <div onclick="openZoomModal(${index})"
+              class="relative aspect-[3/4] bg-slate-100 flex items-center justify-center overflow-hidden cursor-zoom-in group">
+              <img src="${displaySrc}" alt="Scanned Page ${pageNum}"
+                style="transform: rotate(${page.rotation}deg);"
+                class="max-h-full max-w-full object-contain transition-transform duration-200 shadow-sm" />
+
+              ${page.processing ? `
+                <div class="absolute inset-0 bg-white/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
+                  <svg class="w-7 h-7 text-blue-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                  </svg>
+                  <span class="text-xs font-bold text-slate-700">Auto-Straightening...</span>
+                </div>
+              ` : ''}
+
+              <span class="opacity-0 group-hover:opacity-100 transition absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-medium">
+                Tap to inspect
+              </span>
+            </div>
+
+            <!-- Card Action Footer: Rescan, Rotate, Filter Toggle -->
+            <div class="p-2.5 bg-white border-t border-slate-100 grid grid-cols-3 gap-1.5">
+              <!-- Prominent In-Place Rescan Button -->
+              <button type="button" onclick="openCamera(${index})"
+                class="col-span-1 py-2 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Rescan</span>
+              </button>
+
+              <!-- Rotate 90 deg -->
+              <button type="button" onclick="rotatePage(${index})"
+                class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1 active:scale-95 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-9-9c2.52 0 4.93 1 6.74 2.74L21 8m0-5v5h-5" />
+                </svg>
+                <span>Rotate</span>
+              </button>
+
+              <!-- Filter Toggle: Color <-> B&W -->
+              <button type="button" onclick="togglePageFilter(${index})"
+                class="py-2 px-2 rounded-xl ${page.mode === 'bw' ? 'bg-slate-800 text-white' : 'bg-blue-50 text-blue-700'} font-semibold text-xs flex items-center justify-center gap-1 active:scale-95 transition">
+                <span>${page.mode === 'bw' ? 'B&W Crisp' : 'Color'}</span>
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Page Manipulation Actions
+     */
+    window.rotatePage = function (index) {
+      if (!state.pages[index]) return;
+      state.pages[index].rotation = (state.pages[index].rotation + 90) % 360;
+      renderReviewGrid();
+    };
+
+    window.togglePageFilter = function (index) {
+      if (!state.pages[index]) return;
+      state.pages[index].mode = state.pages[index].mode === 'color' ? 'bw' : 'color';
+      renderReviewGrid();
+    };
+
+    window.deletePage = function (index) {
+      state.pages.splice(index, 1);
+      renderReviewGrid();
+      showToast(`Page ${index + 1} removed`, 'info');
+    };
+
+    window.movePage = function (index, direction) {
+      const newIndex = index + direction;
+      if (newIndex < 0 || newIndex >= state.pages.length) return;
+      const temp = state.pages[index];
+      state.pages[index] = state.pages[newIndex];
+      state.pages[newIndex] = temp;
+      renderReviewGrid();
+    };
+
+    /**
+     * Zoom Inspection Modal
+     */
+    window.openZoomModal = function (index) {
+      const page = state.pages[index];
+      if (!page) return;
+      state.zoomedPageIndex = index;
+      document.getElementById('zoomModalTitle').textContent = `Page ${index + 1} of ${state.pages.length}`;
+      const img = document.getElementById('zoomModalImg');
+      img.src = page.mode === 'bw' ? page.bwDataUrl : page.colorDataUrl;
+      img.style.transform = `rotate(${page.rotation}deg)`;
+      document.getElementById('zoomModal').classList.remove('hidden');
+    };
+
+    document.getElementById('btnCloseZoom').addEventListener('click', () => {
+      document.getElementById('zoomModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnZoomRescan').addEventListener('click', () => {
+      document.getElementById('zoomModal').classList.add('hidden');
+      if (state.zoomedPageIndex !== null) {
+        openCamera(state.zoomedPageIndex);
       }
     });
 
-    // Download Fallback
-    document.getElementById('downloadBtn').addEventListener('click', () => {
-      if (!finalBlob) return;
+    /**
+     * Helper to Bake Rotation onto an Image before embedding in PDF
+     */
+    function getRotatedImageDataUrl(srcUrl, rotationDeg) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const rad = (rotationDeg * Math.PI) / 180;
+          const isSwapped = rotationDeg === 90 || rotationDeg === 270;
+
+          canvas.width = isSwapped ? img.height : img.width;
+          canvas.height = isSwapped ? img.width : img.height;
+
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(rad);
+          ctx.drawImage(img, -img.width / 2, -img.height / 2);
+
+          resolve({
+            dataUrl: canvas.toDataURL('image/jpeg', 0.84),
+            width: canvas.width,
+            height: canvas.height
+          });
+        };
+        img.src = srcUrl;
+      });
+    }
+
+    /**
+     * Compile All Scanned Pages into a Single Multi-Page A4 PDF Blob
+     */
+    async function generateMultiPagePdfBlob() {
+      if (state.pages.length === 0) {
+        throw new Error('No pages to export');
+      }
+
+      // Wait briefly if any background crop is still finishing
+      if (state.pages.some(p => p.processing)) {
+        showToast('Finishing page straightening...', 'info');
+        await new Promise(resolve => {
+          const check = setInterval(() => {
+            if (!state.pages.some(p => p.processing)) {
+              clearInterval(check);
+              resolve();
+            }
+          }, 150);
+        });
+      }
+
+      const { jsPDF } = window.jspdf;
+      // Standard A4 in mm: 210 x 297
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 6; // clean 6mm margin around document
+      const usableW = pageWidth - margin * 2;
+      const usableH = pageHeight - margin * 2;
+
+      for (let i = 0; i < state.pages.length; i++) {
+        if (i > 0) {
+          pdf.addPage('a4', 'portrait');
+        }
+
+        const page = state.pages[i];
+        const chosenUrl = page.mode === 'bw' ? page.bwDataUrl : page.colorDataUrl;
+        const rotated = await getRotatedImageDataUrl(chosenUrl, page.rotation);
+
+        // Fit image proportionally inside A4 printable box
+        const imgRatio = rotated.width / rotated.height;
+        const boxRatio = usableW / usableH;
+
+        let drawW, drawH;
+        if (imgRatio > boxRatio) {
+          drawW = usableW;
+          drawH = usableW / imgRatio;
+        } else {
+          drawH = usableH;
+          drawW = usableH * imgRatio;
+        }
+
+        const offsetX = (pageWidth - drawW) / 2;
+        const offsetY = (pageHeight - drawH) / 2;
+
+        pdf.addImage(rotated.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+      }
+
+      return pdf.output('blob');
+    }
+
+    /**
+     * Get Clean PDF Filename
+     */
+    function getSafePdfFilename() {
+      const raw = document.getElementById('pdfFileName').value.trim() || 'Scanned_Document';
+      const sanitized = raw.replace(/[^a-zA-Z0-9_\-\s]/g, '').replace(/\s+/g, '_');
+      return `${sanitized || 'Scanned_Document'}.pdf`;
+    }
+
+    /**
+     * Share Compiled PDF Directly to WhatsApp via Native Web Share API
+     */
+    async function handleWhatsAppShare() {
+      if (state.pages.length === 0) return;
+
+      const btn = document.getElementById('btnShareWhatsApp');
+      const label = document.getElementById('shareBtnLabel');
+      const originalText = label.textContent;
+
+      try {
+        btn.disabled = true;
+        label.textContent = 'Building PDF...';
+
+        const pdfBlob = await generateMultiPagePdfBlob();
+        const fileName = getSafePdfFilename();
+        const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+
+        // Check if browser supports sharing files (Android Chrome / iOS Safari)
+        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({
+            files: [pdfFile],
+            title: fileName,
+            text: `Scanned Document (${state.pages.length} pages)`
+          });
+          showToast('PDF shared successfully!', 'success');
+        } else {
+          // Desktop fallback: download PDF + open WhatsApp Web
+          triggerBlobDownload(pdfBlob, fileName);
+          showToast('PDF downloaded! Attach it in WhatsApp.', 'info');
+          setTimeout(() => {
+            window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(`Sharing ${fileName}`), '_blank');
+          }, 600);
+        }
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          console.error('Share error:', err);
+          showToast('Could not open share sheet. Downloading PDF instead.', 'warning');
+          const pdfBlob = await generateMultiPagePdfBlob();
+          triggerBlobDownload(pdfBlob, getSafePdfFilename());
+        }
+      } finally {
+        btn.disabled = false;
+        label.textContent = originalText;
+      }
+    }
+
+    /**
+     * Direct PDF Download Handler
+     */
+    async function handleDownloadPdf() {
+      if (state.pages.length === 0) return;
+      const btn = document.getElementById('btnDownloadPdf');
+      try {
+        btn.disabled = true;
+        showToast('Generating PDF...', 'info');
+        const pdfBlob = await generateMultiPagePdfBlob();
+        triggerBlobDownload(pdfBlob, getSafePdfFilename());
+        showToast('PDF saved to device!', 'success');
+      } catch (e) {
+        showToast('Failed to create PDF', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(finalBlob);
-      a.download = 'passport_photo.jpg';
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    /**
+     * Gallery Import Fallback Handler (Supports multiple image selection)
+     */
+    document.getElementById('galleryInput').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+
+      showToast(`Importing ${files.length} image(s)...`, 'info');
+
+      for (const file of files) {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.readAsDataURL(file);
+        });
+
+        const pageId = 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        const pageObj = {
+          id: pageId,
+          rawDataUrl: dataUrl,
+          colorDataUrl: dataUrl,
+          bwDataUrl: dataUrl,
+          mode: 'color',
+          rotation: 0,
+          processing: true,
+          cropped: false
+        };
+
+        if (state.rescanIndex !== null && state.pages[state.rescanIndex]) {
+          state.pages[state.rescanIndex] = pageObj;
+          state.rescanIndex = null;
+        } else {
+          state.pages.push(pageObj);
+        }
+        enqueueBackgroundProcessing(pageId);
+      }
+
+      e.target.value = '';
+      switchView('review');
     });
+
+    /**
+     * Bind UI Event Listeners
+     */
+    document.getElementById('btnStartCamera').addEventListener('click', () => openCamera(null));
+    document.getElementById('btnResumeSession').addEventListener('click', () => switchView('review'));
+    document.getElementById('btnImportGallery').addEventListener('click', () => document.getElementById('galleryInput').click());
+    document.getElementById('btnFallbackUpload').addEventListener('click', () => document.getElementById('galleryInput').click());
+
+    document.getElementById('btnCloseCamera').addEventListener('click', () => {
+      if (state.pages.length > 0) {
+        switchView('review');
+      } else {
+        switchView('home');
+      }
+    });
+
+    document.getElementById('btnCameraTorch').addEventListener('click', toggleTorch);
+    document.getElementById('btnShutter').addEventListener('click', captureFrame);
+    document.getElementById('lastThumbWrapper').addEventListener('click', () => switchView('review'));
+    document.getElementById('btnSubmitScans').addEventListener('click', () => switchView('review'));
+
+    document.getElementById('btnBackToHome').addEventListener('click', () => switchView('home'));
+    document.getElementById('btnAddMorePages').addEventListener('click', () => openCamera(null));
+
+    document.getElementById('btnApplyAllBW').addEventListener('click', () => {
+      state.pages.forEach(p => p.mode = 'bw');
+      renderReviewGrid();
+      showToast('Applied B&W Crisp filter to all pages', 'info');
+    });
+
+    document.getElementById('btnApplyAllColor').addEventListener('click', () => {
+      state.pages.forEach(p => p.mode = 'color');
+      renderReviewGrid();
+      showToast('Applied Magic Color to all pages', 'info');
+    });
+
+    document.getElementById('btnShareWhatsApp').addEventListener('click', handleWhatsAppShare);
+    document.getElementById('btnDownloadPdf').addEventListener('click', handleDownloadPdf);
   </script>
+
+  <!-- Load OpenCV.js asynchronously so the UI launches immediately -->
+  <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady()"></script>
 </body>
 </html>
