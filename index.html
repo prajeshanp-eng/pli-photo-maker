@@ -166,115 +166,8 @@
         <div class="text-[11px] text-slate-400 mt-0.5">1-Tap Direct Share</div>
       </div>
     </footer>
-  </section>
-
-  <!-- ===================================================================== -->
-  <!-- VIEW 2: FULL-SCREEN RAPID CAMERA CAPTURE MODE                         -->
-  <!-- ===================================================================== -->
-  <section id="viewCamera" class="hidden fixed inset-0 z-40 bg-black text-white flex flex-col justify-between select-none">
-    <!-- Camera Flash Overlay -->
-    <div id="shutterFlash" class="pointer-events-none fixed inset-0 bg-white opacity-0 z-50"></div>
-
-    <!-- Top Camera Bar -->
-    <div class="relative z-20 flex items-center justify-between px-4 pt-4 pb-3 bg-gradient-to-b from-black/80 to-transparent">
-      <button id="btnCloseCamera" type="button"
-        class="p-2.5 rounded-full bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition"
-        aria-label="Close Camera">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </button>
-
-      <!-- Mode / Page Counter Pill -->
-      <div id="cameraStatusPill" class="px-4 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 flex items-center gap-2">
-        <span id="cameraStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-        <span id="cameraStatusText" class="text-sm font-bold tracking-wide">Pages Scanned: 0</span>
-      </div>
-
-      <!-- Torch / Flash Toggle (if supported) or Gallery Quick Pick -->
-      <button id="btnCameraTorch" type="button"
-        class="p-2.5 rounded-full bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition"
-        title="Toggle Flash">
-        <svg id="torchIcon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-        </svg>
-      </button>
-    </div>
-
-    <!-- Live Video Viewport -->
-    <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
-      <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
-
-      <!-- Subtle Document Framing Guide Overlay -->
-      <div class="pointer-events-none absolute inset-6 sm:inset-12 border-2 border-white/25 rounded-2xl flex flex-col justify-between p-3">
-        <div class="flex justify-between">
-          <span class="w-6 h-6 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></span>
-          <span class="w-6 h-6 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></span>
-        </div>
-        <div class="text-center">
-          <span id="cameraHintText" class="px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm text-xs font-medium text-white/90">
-            Align document inside frame • Tap shutter rapidly
-          </span>
-        </div>
-        <div class="flex justify-between">
-          <span class="w-6 h-6 border-b-4 border-l-4 border-blue-400 rounded-bl-lg"></span>
-          <span class="w-6 h-6 border-b-4 border-r-4 border-blue-400 rounded-br-lg"></span>
-        </div>
-      </div>
-
-      <!-- Camera Permission Error Fallback -->
-      <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-6 text-center z-30">
-        <div class="w-16 h-16 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mb-4">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-        </div>
-        <h3 class="text-lg font-bold text-white">Camera Access Unavailable</h3>
-        <p id="cameraErrorMsg" class="text-sm text-slate-300 mt-1 max-w-xs">
-          Please allow camera permissions in your browser settings or upload document photos directly.
-        </p>
-        <button id="btnFallbackUpload" type="button"
-          class="mt-5 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm shadow-lg active:scale-95 transition">
-          Choose Photos from Gallery
-        </button>
-      </div>
-    </div>
-
-    <!-- Bottom Camera Controls -->
-    <div class="relative z-20 px-5 pt-4 pb-7 bg-gradient-to-t from-black/95 via-black/80 to-transparent flex items-center justify-between gap-4">
-      <!-- Left: Last Captured Thumbnail + Processing Spinner -->
-      <div class="w-24 flex items-center justify-start">
-        <div id="lastThumbWrapper" class="hidden relative w-14 h-18 rounded-xl overflow-hidden border-2 border-white/80 bg-slate-800 shadow-lg cursor-pointer">
-          <img id="lastThumbImg" src="" alt="Last scan" class="w-full h-16 object-cover" />
-          <div id="lastThumbSpinner" class="hidden absolute inset-0 bg-black/55 flex items-center justify-center">
-            <svg class="w-5 h-5 text-blue-400 animate-spin" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-            </svg>
-          </div>
-          <span id="lastThumbBadge" class="absolute bottom-0.5 right-0.5 px-1.5 py-0.2 bg-blue-600 text-[10px] font-bold rounded">
-            1
-          </span>
-        </div>
-      </div>
-
-      <!-- Center: Large Rapid Shutter Button -->
-      <button id="btnShutter" type="button"
-        class="w-20 h-20 rounded-full border-4 border-white p-1 flex items-center justify-center active:scale-90 transition-transform duration-100 focus:outline-none shadow-2xl"
-        aria-label="Capture Page">
-        <span class="w-full h-full rounded-full bg-white block"></span>
-      </button>
-
-      <!-- Right: Submit / Done Button -->
-      <div class="w-28 flex items-center justify-end">
-        <button id="btnSubmitScans" type="button" disabled
-          class="opacity-40 pointer-events-none px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap">
-          <span id="submitBtnLabel">Submit</span>
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </button>
-      </div>
+    <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
+      Version: 2026-12-17 03:32 PM IST
     </div>
   </section>
 
@@ -825,14 +718,21 @@
               const minArea = (detectWidth * detectHeight) * minAreaRatio;
               let maxScore = 0;
               let foundQuad = null;
+              let largestCnt = null;
+              let largestArea = 0;
 
               for (let i = 0; i < localContours.size(); i++) {
                 const cnt = localContours.get(i);
                 const area = cv.contourArea(cnt);
                 if (area > minArea && area < (detectWidth * detectHeight) * 0.96) {
+                  if (area > largestArea) {
+                    if (largestCnt) largestCnt.delete();
+                    largestCnt = cnt.clone();
+                    largestArea = area;
+                  }
                   const peri = cv.arcLength(cnt, true);
                   const approx = new cv.Mat();
-                  cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
+                  cv.approxPolyDP(cnt, approx, 0.03 * peri, true);
 
                   if (approx.rows === 4 && cv.isContourConvex(approx)) {
                     if (area > maxScore) {
@@ -848,6 +748,20 @@
                 }
                 cnt.delete();
               }
+
+              // Fallback: if no clean 4-corner polygon was found, use bounding box of the largest paper contour
+              if (!foundQuad && largestCnt) {
+                const rect = cv.minAreaRect(largestCnt);
+                const boxPts = cv.RotatedRect.points(rect);
+                foundQuad = cv.matFromArray(4, 1, cv.CV_32SC2, [
+                  Math.round(boxPts[0].x), Math.round(boxPts[0].y),
+                  Math.round(boxPts[1].x), Math.round(boxPts[1].y),
+                  Math.round(boxPts[2].x), Math.round(boxPts[2].y),
+                  Math.round(boxPts[3].x), Math.round(boxPts[3].y)
+                ]);
+              }
+
+              if (largestCnt) largestCnt.delete();
               localContours.delete();
               localHierarchy.delete();
               return foundQuad;
