@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 04:33 PM IST
+      Version: 2026-12-17 04:40 PM IST
     </div>
   </section>
 
@@ -210,15 +210,15 @@
         <polygon id="liveDetectPolygon" points="" fill="rgba(16, 185, 129, 0.16)" stroke="#10b981" stroke-width="4" stroke-linejoin="round" />
       </svg>
 
-      <!-- A4 Aspect Ratio Alignment Guide (1 : 1.414) -->
+      <!-- A4 Aspect Ratio Alignment Guide (1 : 1.414) — Only inside this box is scanned -->
       <div class="pointer-events-none absolute inset-0 flex items-center justify-center px-6 py-20">
-        <div class="relative h-full max-h-[72vh] aspect-[1/1.414] max-w-full rounded-2xl border border-white/30">
+        <div id="a4GuideBox" class="relative h-full max-h-[72vh] aspect-[1/1.414] max-w-full rounded-2xl border-2 border-white/50 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
           <div class="absolute -top-0.5 -left-0.5 w-7 h-7 border-t-4 border-l-4 border-blue-400 rounded-tl-xl"></div>
           <div class="absolute -top-0.5 -right-0.5 w-7 h-7 border-t-4 border-r-4 border-blue-400 rounded-tr-xl"></div>
           <div class="absolute -bottom-0.5 -left-0.5 w-7 h-7 border-b-4 border-l-4 border-blue-400 rounded-bl-xl"></div>
           <div class="absolute -bottom-0.5 -right-0.5 w-7 h-7 border-b-4 border-r-4 border-blue-400 rounded-br-xl"></div>
-          <span class="absolute -top-6 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-black/50 text-[10px] font-semibold text-white/80 tracking-wider uppercase whitespace-nowrap">
-            A4 Frame Guide
+          <span class="absolute -top-6 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold text-white/90 tracking-wider uppercase whitespace-nowrap">
+            Scan Area (A4)
           </span>
         </div>
       </div>
@@ -621,8 +621,73 @@
     }
 
     /**
-     * Real-Time Genius Scan-style Document Border Detection on Live Camera Feed
-     * Accurately maps video frame coordinates onto the object-cover screen overlay.
+     * Computes the exact source rectangle { sx, sy, sw, sh } in cameraVideo native pixels
+     * matching the on-screen #a4GuideBox (with a tiny 4% safety pad so edges aren't clipped).
+     * Everything outside the A4 rectangle is completely excluded from scanning!
+     */
+    function getA4GuideVideoRect() {
+      const vw = cameraVideo.videoWidth;
+      const vh = cameraVideo.videoHeight;
+      if (!vw || !vh) return null;
+
+      const guideEl = document.getElementById('a4GuideBox');
+      const vRect = cameraVideo.getBoundingClientRect();
+      if (!guideEl || !vRect.width || !vRect.height) {
+        return { sx: 0, sy: 0, sw: vw, sh: vh, screenBox: vRect };
+      }
+
+      const gRect = guideEl.getBoundingClientRect();
+      const videoAspect = vw / vh;
+      const elemAspect = vRect.width / vRect.height;
+
+      // Account for CSS object-cover scaling on <video>
+      let renderW, renderH, offsetX, offsetY;
+      if (videoAspect > elemAspect) {
+        renderH = vRect.height;
+        renderW = vRect.height * videoAspect;
+        offsetX = (vRect.width - renderW) / 2;
+        offsetY = 0;
+      } else {
+        renderW = vRect.width;
+        renderH = vRect.width / videoAspect;
+        offsetX = 0;
+        offsetY = (vRect.height - renderH) / 2;
+      }
+
+      const scaleX = vw / renderW;
+      const scaleY = vh / renderH;
+
+      // Map #a4GuideBox screen coordinates into native video pixel coordinates
+      const rawLeft = (gRect.left - vRect.left - offsetX) * scaleX;
+      const rawTop = (gRect.top - vRect.top - offsetY) * scaleY;
+      const rawW = gRect.width * scaleX;
+      const rawH = gRect.height * scaleY;
+
+      // Add a tiny 4% safety margin so corners right on the guide border are preserved
+      const padX = rawW * 0.04;
+      const padY = rawH * 0.04;
+
+      const sx = Math.max(0, Math.round(rawLeft - padX));
+      const sy = Math.max(0, Math.round(rawTop - padY));
+      const ex = Math.min(vw, Math.round(rawLeft + rawW + padX));
+      const ey = Math.min(vh, Math.round(rawTop + rawH + padY));
+
+      return {
+        sx,
+        sy,
+        sw: Math.max(100, ex - sx),
+        sh: Math.max(100, ey - sy),
+        screenBox: {
+          left: (sx / scaleX) + offsetX + vRect.left,
+          top: (sy / scaleY) + offsetY + vRect.top,
+          width: (ex - sx) / scaleX,
+          height: (ey - sy) / scaleY
+        }
+      };
+    }
+
+    /**
+     * Real-Time Document Border Detection STRICTLY inside the A4 Scan Area
      */
     function startLiveBorderDetection() {
       stopLiveBorderDetection();
@@ -638,13 +703,15 @@
         if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) return;
         if (!state.mediaStream || !cameraVideo.videoWidth || viewCamera.classList.contains('hidden')) return;
 
-        const vw = cameraVideo.videoWidth;
-        const vh = cameraVideo.videoHeight;
+        const roi = getA4GuideVideoRect();
+        if (!roi) return;
+
         const targetH = 320;
-        const targetW = Math.max(160, Math.round((vw / vh) * targetH));
+        const targetW = Math.max(160, Math.round((roi.sw / roi.sh) * targetH));
         detCanvas.width = targetW;
         detCanvas.height = targetH;
-        detCtx.drawImage(cameraVideo, 0, 0, targetW, targetH);
+        // Draw ONLY the A4 guide region for live corner detection
+        detCtx.drawImage(cameraVideo, roi.sx, roi.sy, roi.sw, roi.sh, 0, 0, targetW, targetH);
 
         let src = null;
         try {
@@ -653,7 +720,6 @@
 
           if (detected) {
             missCount = 0;
-            // Smooth corners slightly so the live green outline feels steady
             if (state.liveCorners) {
               const alpha = 0.45;
               state.liveCorners = state.liveCorners.map((prev, i) => ({
@@ -664,28 +730,14 @@
               state.liveCorners = detected;
             }
 
-            // Accurate object-cover coordinate projection from video space -> SVG screen space
-            const sw = svg.clientWidth || window.innerWidth;
-            const sh = svg.clientHeight || window.innerHeight;
-            const videoAspect = vw / vh;
-            const screenAspect = sw / sh;
-
-            let renderW, renderH, offsetX, offsetY;
-            if (videoAspect > screenAspect) {
-              renderH = sh;
-              renderW = sh * videoAspect;
-              offsetX = (sw - renderW) / 2;
-              offsetY = 0;
-            } else {
-              renderW = sw;
-              renderH = sw / videoAspect;
-              offsetX = 0;
-              offsetY = (sh - renderH) / 2;
-            }
-
-            poly.setAttribute('points', state.liveCorners.map(p =>
-              `${(p.x * renderW + offsetX).toFixed(1)},${(p.y * renderH + offsetY).toFixed(1)}`
-            ).join(' '));
+            // Project normalized corners onto the exact screen box of the A4 ROI
+            const svgRect = svg.getBoundingClientRect();
+            const sb = roi.screenBox;
+            poly.setAttribute('points', state.liveCorners.map(p => {
+              const px = (sb.left - svgRect.left) + p.x * sb.width;
+              const py = (sb.top - svgRect.top) + p.y * sb.height;
+              return `${px.toFixed(1)},${py.toFixed(1)}`;
+            }).join(' '));
             poly.style.opacity = '1';
           } else {
             missCount++;
@@ -699,7 +751,7 @@
         } finally {
           if (src) src.delete();
         }
-      }, 140);
+      }, 150);
     }
 
     function stopLiveBorderDetection() {
@@ -762,7 +814,7 @@
         hintText.textContent = `Tap shutter to replace Page ${state.rescanIndex + 1}`;
       } else {
         statusText.textContent = `Pages Scanned: ${count}`;
-        hintText.textContent = 'Align document inside frame • Tap shutter rapidly';
+        hintText.textContent = 'Fit A4 page inside the box • Outside area is ignored';
       }
 
       if (count > 0) {
@@ -782,7 +834,7 @@
     }
 
     /**
-     * Rapid Frame Capture — stays in live camera continuously (zero Retry/OK popup)
+     * Rapid Frame Capture — crops STRICTLY to the A4 Scan Area box so outer desk/background is excluded
      */
     function captureFrame() {
       if (!state.mediaStream || !cameraVideo.videoWidth) return;
@@ -793,10 +845,14 @@
       playShutterClick();
       if (navigator.vibrate) navigator.vibrate(25);
 
-      captureCanvas.width = cameraVideo.videoWidth;
-      captureCanvas.height = cameraVideo.videoHeight;
+      const roi = getA4GuideVideoRect() || {
+        sx: 0, sy: 0, sw: cameraVideo.videoWidth, sh: cameraVideo.videoHeight
+      };
+
+      captureCanvas.width = roi.sw;
+      captureCanvas.height = roi.sh;
       const ctx = captureCanvas.getContext('2d');
-      ctx.drawImage(cameraVideo, 0, 0);
+      ctx.drawImage(cameraVideo, roi.sx, roi.sy, roi.sw, roi.sh, 0, 0, roi.sw, roi.sh);
       const rawDataUrl = captureCanvas.toDataURL('image/jpeg', 0.90);
 
       const pageId = 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
@@ -1096,10 +1152,10 @@
 
       let boxW, boxH;
       if (imgAspect > targetAspect) {
-        boxH = 0.86;
+        boxH = 0.88;
         boxW = (boxH * targetAspect) / imgAspect;
       } else {
-        boxW = 0.86;
+        boxW = 0.88;
         boxH = (boxW / targetAspect) * imgAspect;
       }
 
@@ -1114,46 +1170,153 @@
     }
 
     /**
-     * Build a 256-entry Contrast & White-Point LUT:
-     * Keeps pure paper clean neutral white while darkening ink, handwriting, and form boxes
-     * so scans never look washed out or overly bright.
+     * Pure-JS Neutral White-Balance Shadow Removal & Rich Contrast Enhancement
+     * Runs 100% crash-free on any mobile browser (zero cv.LUT WASM dependency!),
+     * eliminates yellow indoor tint, and prevents washed-out overexposure.
      */
-    function buildDocumentToneLut() {
-      const lutData = new Uint8Array(256);
-      for (let i = 0; i < 256; i++) {
-        // Clip very bright paper background (> 238) cleanly to pure white 255
-        if (i >= 238) {
-          lutData[i] = 255;
-        } else {
-          // Normalize 0..238 -> 0..1 and apply rich gamma (1.42) so text/lines stay dark & sharp
-          const norm = i / 238;
-          const curved = Math.pow(norm, 1.42);
-          lutData[i] = Math.max(0, Math.min(255, Math.round(curved * 255)));
+    function enhanceWarpedCanvas(sourceCanvas) {
+      const w = sourceCanvas.width;
+      const h = sourceCanvas.height;
+
+      // 1. Estimate smooth per-channel paper illumination on a tiny downscaled canvas
+      const smallW = Math.max(24, Math.round(w / 24));
+      const smallH = Math.max(24, Math.round(h / 24));
+      const smallCanvas = document.createElement('canvas');
+      smallCanvas.width = smallW;
+      smallCanvas.height = smallH;
+      const sCtx = smallCanvas.getContext('2d', { willReadFrequently: true });
+      sCtx.drawImage(sourceCanvas, 0, 0, smallW, smallH);
+
+      // Fast 3x3 morphological max-filter on tiny map to erase dark ink/text from background estimate
+      const sImg = sCtx.getImageData(0, 0, smallW, smallH);
+      const sd = sImg.data;
+      const dilated = new Uint8ClampedArray(sd.length);
+      for (let y = 0; y < smallH; y++) {
+        for (let x = 0; x < smallW; x++) {
+          let maxR = 0, maxG = 0, maxB = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = Math.max(0, Math.min(smallH - 1, y + dy));
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = Math.max(0, Math.min(smallW - 1, x + dx));
+              const idx = (ny * smallW + nx) * 4;
+              if (sd[idx] > maxR) maxR = sd[idx];
+              if (sd[idx + 1] > maxG) maxG = sd[idx + 1];
+              if (sd[idx + 2] > maxB) maxB = sd[idx + 2];
+            }
+          }
+          const outIdx = (y * smallW + x) * 4;
+          dilated[outIdx] = maxR;
+          dilated[outIdx + 1] = maxG;
+          dilated[outIdx + 2] = maxB;
+          dilated[outIdx + 3] = 255;
         }
       }
-      return cv.matFromArray(1, 256, cv.CV_8U, lutData);
+      sImg.data.set(dilated);
+      sCtx.putImageData(sImg, 0, 0);
+
+      // Smoothly upscale background illumination map back to full document resolution
+      const bgCanvas = document.createElement('canvas');
+      bgCanvas.width = w;
+      bgCanvas.height = h;
+      const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
+      bgCtx.imageSmoothingEnabled = true;
+      bgCtx.imageSmoothingQuality = 'high';
+      bgCtx.drawImage(smallCanvas, 0, 0, w, h);
+
+      // 2. Build rich Document Tone LUT (pure neutral white paper, crisp dark ink, never overexposed)
+      const toneLut = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) {
+        if (i >= 242) {
+          toneLut[i] = 255;
+        } else {
+          const norm = i / 242;
+          // Gamma 1.48 keeps pencil/pen handwriting and form lines rich & dark
+          toneLut[i] = Math.max(0, Math.min(255, Math.round(Math.pow(norm, 1.48) * 255)));
+        }
+      }
+
+      // 3. Apply Per-Channel Illumination Division + Tone Curve (removes yellow tint & shadows)
+      const srcCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+      const srcData = srcCtx.getImageData(0, 0, w, h);
+      const bgData = bgCtx.getImageData(0, 0, w, h).data;
+
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = w;
+      colorCanvas.height = h;
+      const colorCtx = colorCanvas.getContext('2d');
+      const colorOut = colorCtx.createImageData(w, h);
+
+      const bwCanvas = document.createElement('canvas');
+      bwCanvas.width = w;
+      bwCanvas.height = h;
+      const bwCtx = bwCanvas.getContext('2d');
+      const bwOut = bwCtx.createImageData(w, h);
+
+      const px = srcData.data;
+      const cOut = colorOut.data;
+      const bOut = bwOut.data;
+
+      for (let i = 0; i < px.length; i += 4) {
+        // Divide each RGB channel by its local background brightness -> cancels yellow/warm cast!
+        const bgR = bgData[i] < 45 ? 45 : bgData[i];
+        const bgG = bgData[i + 1] < 45 ? 45 : bgData[i + 1];
+        const bgB = bgData[i + 2] < 45 ? 45 : bgData[i + 2];
+
+        const nr = Math.min(255, (px[i] * 255) / bgR) | 0;
+        const ng = Math.min(255, (px[i + 1] * 255) / bgG) | 0;
+        const nb = Math.min(255, (px[i + 2] * 255) / bgB) | 0;
+
+        const r = toneLut[nr];
+        const g = toneLut[ng];
+        const b = toneLut[nb];
+
+        cOut[i] = r;
+        cOut[i + 1] = g;
+        cOut[i + 2] = b;
+        cOut[i + 3] = 255;
+
+        // Crisp B&W Document version (high-contrast grayscale with clean white paper)
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) | 0;
+        const bwVal = lum > 205 ? 255 : (lum < 115 ? Math.max(0, (lum * 0.72) | 0) : Math.min(255, ((lum - 115) * 2.8) | 0));
+        bOut[i] = bwVal;
+        bOut[i + 1] = bwVal;
+        bOut[i + 2] = bwVal;
+        bOut[i + 3] = 255;
+      }
+
+      colorCtx.putImageData(colorOut, 0, 0);
+      bwCtx.putImageData(bwOut, 0, 0);
+
+      return {
+        colorDataUrl: colorCanvas.toDataURL('image/jpeg', 0.88),
+        bwDataUrl: bwCanvas.toDataURL('image/jpeg', 0.85)
+      };
     }
 
     /**
      * Core 100% Offline Computer Vision Pipeline:
-     * A4 Auto 4-Corner Detection -> Perspective Straightening -> Per-Channel Neutral White Balance
-     * (zero yellow tint!) -> Rich Contrast Tone Curve (zero washed-out overexposure!)
+     * A4 Auto 4-Corner Detection -> OpenCV Perspective Straightening -> Pure-JS Neutral White Enhancement
      */
     async function autoCropAndEnhanceDocument(dataUrl, customCorners = null, isManual = false, fallbackLiveCorners = null) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
-          // If OpenCV isn't loaded yet, gracefully fall back to canvas enhancement
+          // If OpenCV isn't loaded yet, still run pure-JS neutral white enhancement
           if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) {
-            fallbackCanvasEnhance(dataUrl).then(res => resolve({
-              ...res,
+            const c = document.createElement('canvas');
+            c.width = img.width;
+            c.height = img.height;
+            c.getContext('2d').drawImage(img, 0, 0);
+            const enhanced = enhanceWarpedCanvas(c);
+            resolve({
+              ...enhanced,
+              cropped: false,
               corners: customCorners || getDefaultA4Corners(img.width, img.height)
-            })).catch(reject);
+            });
             return;
           }
 
-          let src = null, warped = null, dstColor = null, dstGray = null, dstBW = null;
-          let bgMorphK = null, bgGrayDil = null, bgGrayBlur = null, dividedGray = null, toneLut = null;
+          let src = null, warped = null;
 
           try {
             const tempCanvas = document.createElement('canvas');
@@ -1164,7 +1327,7 @@
 
             src = cv.imread(tempCanvas);
 
-            // 1) Manual corners take top priority; otherwise run high-res A4 offline detection first
+            // 1) Manual corners take top priority; otherwise run high-res A4 offline detection
             let detectedNormalized = null;
             if (customCorners && customCorners.length === 4) {
               detectedNormalized = customCorners;
@@ -1212,7 +1375,7 @@
                 outH = Math.round(outH * s);
               }
 
-              if (outW > 180 && outH > 180) {
+              if (outW > 120 && outH > 120) {
                 const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
                   tl.x, tl.y,
                   tr.x, tr.y,
@@ -1237,66 +1400,21 @@
               }
             }
 
-            const workingMat = croppedSuccess ? warped : src;
-
-            // Morphological kernel to erase text/lines when estimating pure paper illumination
-            const dilSize = Math.max(15, (Math.round(Math.min(workingMat.cols, workingMat.rows) / 45) | 1));
-            const blurSize = Math.max(25, (Math.round(Math.min(workingMat.cols, workingMat.rows) / 14) | 1));
-            bgMorphK = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(dilSize, dilSize));
-            toneLut = buildDocumentToneLut();
-
-            // 1. Crisp B&W Document (shadow-free, rich dark text)
-            dstGray = new cv.Mat();
-            bgGrayDil = new cv.Mat();
-            bgGrayBlur = new cv.Mat();
-            dividedGray = new cv.Mat();
-            dstBW = new cv.Mat();
-            cv.cvtColor(workingMat, dstGray, cv.COLOR_RGBA2GRAY, 0);
-            cv.dilate(dstGray, bgGrayDil, bgMorphK);
-            cv.GaussianBlur(bgGrayDil, bgGrayBlur, new cv.Size(blurSize, blurSize), 0);
-            cv.divide(dstGray, bgGrayBlur, dividedGray, 255, -1);
-            cv.LUT(dividedGray, toneLut, dividedGray);
-            cv.adaptiveThreshold(dividedGray, dstBW, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 25, 11);
-            const bwCanvas = document.createElement('canvas');
-            cv.imshow(bwCanvas, dstBW);
-            const bwDataUrl = bwCanvas.toDataURL('image/jpeg', 0.85);
-
-            // 2. Neutral White Magic Color (Per-Channel Illumination Division removes YELLOW cast completely!)
-            dstColor = new cv.Mat();
-            const channels = new cv.MatVector();
-            cv.split(workingMat, channels);
-            for (let c = 0; c < 3; c++) {
-              const ch = channels.get(c);
-              const chDil = new cv.Mat();
-              const chBg = new cv.Mat();
-              const chNorm = new cv.Mat();
-              const chToned = new cv.Mat();
-
-              // Estimate this channel's own lighting (eliminates warm/yellow bulb tint!)
-              cv.dilate(ch, chDil, bgMorphK);
-              cv.GaussianBlur(chDil, chBg, new cv.Size(blurSize, blurSize), 0);
-              cv.divide(ch, chBg, chNorm, 255, -1);
-
-              // Apply calibrated document tone curve (crisp white paper + dark, legible ink & vivid stamps)
-              cv.LUT(chNorm, toneLut, chToned);
-
-              channels.set(c, chToned);
-              ch.delete();
-              chDil.delete();
-              chBg.delete();
-              chNorm.delete();
-              chToned.delete();
+            // Render perspective-straightened Mat onto a canvas for fast, crash-free enhancement
+            const workingCanvas = document.createElement('canvas');
+            if (croppedSuccess && warped) {
+              cv.imshow(workingCanvas, warped);
+            } else {
+              workingCanvas.width = tempCanvas.width;
+              workingCanvas.height = tempCanvas.height;
+              workingCanvas.getContext('2d').drawImage(tempCanvas, 0, 0);
             }
-            cv.merge(channels, dstColor);
-            channels.delete();
 
-            const colorCanvas = document.createElement('canvas');
-            cv.imshow(colorCanvas, dstColor);
-            const colorDataUrl = colorCanvas.toDataURL('image/jpeg', 0.88);
+            const enhanced = enhanceWarpedCanvas(workingCanvas);
 
             resolve({
-              colorDataUrl,
-              bwDataUrl,
+              colorDataUrl: enhanced.colorDataUrl,
+              bwDataUrl: enhanced.bwDataUrl,
               cropped: croppedSuccess,
               corners: finalNormalizedCorners
             });
@@ -1305,14 +1423,6 @@
           } finally {
             if (src) src.delete();
             if (warped) warped.delete();
-            if (dstColor) dstColor.delete();
-            if (dstGray) dstGray.delete();
-            if (dstBW) dstBW.delete();
-            if (bgMorphK) bgMorphK.delete();
-            if (bgGrayDil) bgGrayDil.delete();
-            if (bgGrayBlur) bgGrayBlur.delete();
-            if (dividedGray) dividedGray.delete();
-            if (toneLut) toneLut.delete();
           }
         };
         img.onerror = reject;
