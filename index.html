@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 04:23 PM IST
+      Version: 2026-12-17 04:26 PM IST
     </div>
   </section>
 
@@ -506,21 +506,29 @@
     const cvBadge = document.getElementById('cvBadge');
 
     /**
-     * OpenCV.js Ready Callback + Polling Fallback
+     * OpenCV.js Ready Callback + WASM Runtime Initialization + Polling Fallback
      */
-    window.onOpenCvReady = function () {
+    function markCvReady() {
       if (state.cvReady) return;
       state.cvReady = true;
       if (cvBadge) {
         cvBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
         cvBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Auto-Crop Ready</span>';
       }
+    }
+
+    window.onOpenCvReady = function () {
+      if (typeof cv !== 'undefined' && cv.Mat) {
+        markCvReady();
+      } else if (typeof cv !== 'undefined') {
+        cv['onRuntimeInitialized'] = () => markCvReady();
+      }
     };
 
     const cvReadyPoller = setInterval(() => {
       if (typeof cv !== 'undefined' && cv.Mat) {
         clearInterval(cvReadyPoller);
-        window.onOpenCvReady();
+        markCvReady();
       }
     }, 300);
 
@@ -1333,6 +1341,15 @@
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                   </svg>
+                  <span class="text-xs font-bold text-blue-700">Straightening...</span>
+                </div>
+              ` : `
+                <span class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/60 text-white text-[10px] font-semibold backdrop-blur-xs">
+                  Tap to inspect
+                </span>
+              `}
+            </div>
+
             <!-- Card Action Footer: Crop Corners, Rescan, Rotate, Filter Toggle -->
             <div class="p-2.5 bg-white border-t border-slate-100 grid grid-cols-4 gap-1.5">
               <!-- Manual 4-Corner Crop / Adjust Button -->
@@ -1863,6 +1880,6 @@
   </script>
 
   <!-- Load OpenCV.js asynchronously so the UI launches immediately -->
-  <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady()"></script>
+  <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="if(window.onOpenCvReady) window.onOpenCvReady()"></script>
 </body>
 </html>
