@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:51 PM IST
+      Version: 2026-12-17 03:54 PM IST
     </div>
   </section>
 
@@ -204,6 +204,11 @@
     <!-- Live Video Feed + Subtle Document Guide Frame -->
     <div class="absolute inset-0 flex items-center justify-center">
       <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+      <!-- Real-Time Live Document Border Overlay (Genius Scan Style) -->
+      <svg id="liveDetectSvg" class="pointer-events-none absolute inset-0 w-full h-full z-10" preserveAspectRatio="none">
+        <polygon id="liveDetectPolygon" points="" fill="rgba(16, 185, 129, 0.16)" stroke="#10b981" stroke-width="4" stroke-linejoin="round" />
+      </svg>
 
       <!-- Corner Alignment Guides -->
       <div class="pointer-events-none absolute inset-x-8 inset-y-24 sm:inset-x-24 rounded-2xl border border-white/25">
@@ -440,7 +445,9 @@
       isWorkerBusy: false,
       zoomedPageIndex: null,
       audioCtx: null,
-      geminiApiKey: localStorage.getItem('quickscan_gemini_api_key') || ''
+      geminiApiKey: localStorage.getItem('quickscan_gemini_api_key') || '',
+      liveDetectTimer: null,
+      liveCorners: null // Normalized [tl, tr, br, bl] (0..1) from real-time camera preview
     };
 
     // DOM Element References
@@ -539,11 +546,154 @@
         });
         state.mediaStream = stream;
         cameraVideo.srcObject = stream;
+        startLiveBorderDetection();
       } catch (err) {
         errBox.classList.remove('hidden');
         document.getElementById('cameraErrorMsg').textContent =
           'Camera access blocked or unavailable. Please allow permission in browser settings or upload from gallery.';
       }
+    }
+
+    function stopCameraStream() {
+      stopLiveBorderDetection();
+      if (state.mediaStream) {
+        state.mediaStream.getTracks().forEach(t => t.stop());
+        state.mediaStream = null;
+      }
+      state.torchOn = false;
+    }
+
+    /**
+     * Real-Time Genius Scan-style Document Border Detection on Live Camera Feed
+     */
+    function startLiveBorderDetection() {
+      stopLiveBorderDetection();
+      const poly = document.getElementById('liveDetectPolygon');
+      const svg = document.getElementById('liveDetectSvg');
+      if (!poly || !svg) return;
+
+      const detCanvas = document.createElement('canvas');
+      const detCtx = detCanvas.getContext('2d', { willReadFrequently: true });
+
+      state.liveDetectTimer = setInterval(() => {
+        if (!state.cvReady || typeof cv === 'undefined' || !cv.Mat) return;
+        if (!state.mediaStream || !cameraVideo.videoWidth || viewCamera.classList.contains('hidden')) return;
+
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        const targetH = 300;
+        const targetW = Math.max(160, Math.round((vw / vh) * targetH));
+        detCanvas.width = targetW;
+        detCanvas.height = targetH;
+        detCtx.drawImage(cameraVideo, 0, 0, targetW, targetH);
+
+        let src = null, rgb = null, hsv = null, mask = null, low = null, high = null;
+        let closeK = null, openK = null, contours = null, hierarchy = null;
+        let bestQuad = null, largestCnt = null;
+
+        try {
+          src = cv.imread(detCanvas);
+          rgb = new cv.Mat();
+          hsv = new cv.Mat();
+          mask = new cv.Mat();
+          cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB, 0);
+          cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV, 0);
+          low = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [0, 0, 105, 0]);
+          high = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [180, 75, 255, 255]);
+          cv.inRange(hsv, low, high, mask);
+
+          closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+          openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+          cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, closeK);
+          cv.morphologyEx(mask, mask, cv.MORPH_OPEN, openK);
+
+          contours = new cv.MatVector();
+          hierarchy = new cv.Mat();
+          cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+          const imgArea = targetW * targetH;
+          let maxArea = 0;
+
+          for (let i = 0; i < contours.size(); i++) {
+            const cnt = contours.get(i);
+            const area = cv.contourArea(cnt);
+            if (area > imgArea * 0.14 && area < imgArea * 0.92) {
+              if (area > maxArea) {
+                if (largestCnt) largestCnt.delete();
+                largestCnt = cnt.clone();
+                maxArea = area;
+              }
+              const peri = cv.arcLength(cnt, true);
+              const approx = new cv.Mat();
+              cv.approxPolyDP(cnt, approx, 0.03 * peri, true);
+              if (approx.rows === 4 && cv.isContourConvex(approx)) {
+                if (bestQuad) bestQuad.delete();
+                bestQuad = approx;
+              } else {
+                approx.delete();
+              }
+            }
+            cnt.delete();
+          }
+
+          if (!bestQuad && largestCnt) {
+            const rect = cv.minAreaRect(largestCnt);
+            const boxPts = cv.RotatedRect.points(rect);
+            bestQuad = cv.matFromArray(4, 1, cv.CV_32SC2, [
+              Math.round(boxPts[0].x), Math.round(boxPts[0].y),
+              Math.round(boxPts[1].x), Math.round(boxPts[1].y),
+              Math.round(boxPts[2].x), Math.round(boxPts[2].y),
+              Math.round(boxPts[3].x), Math.round(boxPts[3].y)
+            ]);
+          }
+
+          if (bestQuad) {
+            const rawPts = [];
+            for (let i = 0; i < 4; i++) {
+              rawPts.push({
+                x: bestQuad.data32S[i * 2] / targetW,
+                y: bestQuad.data32S[i * 2 + 1] / targetH
+              });
+            }
+            const ordered = orderCornerPoints(rawPts);
+            state.liveCorners = ordered;
+
+            const sw = svg.clientWidth || window.innerWidth;
+            const sh = svg.clientHeight || window.innerHeight;
+            poly.setAttribute('points', ordered.map(p => `${(p.x * sw).toFixed(1)},${(p.y * sh).toFixed(1)}`).join(' '));
+            poly.style.opacity = '1';
+          } else {
+            state.liveCorners = null;
+            poly.style.opacity = '0';
+          }
+        } catch (_) {
+          // Ignore single frame error
+        } finally {
+          if (src) src.delete();
+          if (rgb) rgb.delete();
+          if (hsv) hsv.delete();
+          if (mask) mask.delete();
+          if (low) low.delete();
+          if (high) high.delete();
+          if (closeK) closeK.delete();
+          if (openK) openK.delete();
+          if (contours) contours.delete();
+          if (hierarchy) hierarchy.delete();
+          if (bestQuad) bestQuad.delete();
+          if (largestCnt) largestCnt.delete();
+        }
+      }, 150);
+    }
+
+    function stopLiveBorderDetection() {
+      if (state.liveDetectTimer) {
+        clearInterval(state.liveDetectTimer);
+        state.liveDetectTimer = null;
+      }
+      state.liveCorners = null;
+      const poly = document.getElementById('liveDetectPolygon');
+      if (poly) poly.style.opacity = '0';
+    }
     }
 
     function stopCameraStream() {
@@ -650,7 +800,8 @@
         mode: 'color',
         rotation: 0,
         processing: true,
-        cropped: false
+        cropped: false,
+        lockedCorners: state.liveCorners ? state.liveCorners.map(p => ({ x: p.x, y: p.y })) : null
       };
 
       if (state.rescanIndex !== null && state.pages[state.rescanIndex]) {
@@ -686,7 +837,7 @@
         if (!page) continue;
 
         try {
-          const result = await autoCropAndEnhanceDocument(page.rawDataUrl);
+          const result = await autoCropAndEnhanceDocument(page.rawDataUrl, page.lockedCorners);
           page.colorDataUrl = result.colorDataUrl;
           page.bwDataUrl = result.bwDataUrl;
           page.cropped = result.cropped;
@@ -765,11 +916,11 @@
     }
 
     /**
-     * Core Computer Vision Pipeline (AI Vision 4-Point Detection + OpenCV Fallback + Perspective Correction + Dewarp/Illumination Cleanup)
+     * Core Computer Vision Pipeline (Live-Locked Corners + AI Vision 4-Point Detection + OpenCV Fallback + Perspective Correction + Dewarp/Illumination Cleanup)
      */
-    async function autoCropAndEnhanceDocument(dataUrl) {
-      // Run Gemini Vision AI corner detection first if API key is configured
-      const aiCorners = state.geminiApiKey ? await detectDocumentCornersWithAI(dataUrl) : null;
+    async function autoCropAndEnhanceDocument(dataUrl, lockedCorners = null) {
+      // Run Gemini Vision AI corner detection if no live-locked corners and API key is configured
+      const aiCorners = (!lockedCorners && state.geminiApiKey) ? await detectDocumentCornersWithAI(dataUrl) : null;
 
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -917,7 +1068,13 @@
             let croppedSuccess = false;
             let ordered = null;
 
-            if (aiCorners) {
+            if (lockedCorners && lockedCorners.length === 4) {
+              // Use the exact green border locked on the live camera screen!
+              ordered = lockedCorners.map(p => ({
+                x: Math.max(0, Math.min(src.cols - 1, p.x * src.cols)),
+                y: Math.max(0, Math.min(src.rows - 1, p.y * src.rows))
+              }));
+            } else if (aiCorners) {
               // Convert normalized 0-1000 AI coordinates to full-resolution pixel coordinates
               ordered = [
                 { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.tl.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.tl.y / 1000) * src.rows)) },
