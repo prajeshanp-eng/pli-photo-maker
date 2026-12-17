@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 04:45 PM IST
+      Version: 2026-12-17 04:49 PM IST
     </div>
   </section>
 
@@ -1772,6 +1772,38 @@
     window.openCropModal = function (index) {
       const page = state.pages[index];
       if (!page) return;
+      state.cropEditIndex = index;
+      document.getElementById('cropModalTitle').textContent = `Adjust 4 Corners — Page ${index + 1}`;
+
+      // Load saved/detected corners or default centered A4 box
+      if (page.corners && page.corners.length === 4) {
+        state.cropEditCorners = page.corners.map(p => ({ x: p.x, y: p.y }));
+      } else {
+        state.cropEditCorners = [
+          { x: 0.06, y: 0.06 }, { x: 0.94, y: 0.06 },
+          { x: 0.94, y: 0.94 }, { x: 0.06, y: 0.94 }
+        ];
+      }
+
+      cropModal.classList.remove('hidden');
+      cropSourceImg.onload = () => {
+        if (!page.corners || page.corners.length !== 4) {
+          state.cropEditCorners = getDefaultA4Corners(cropSourceImg.naturalWidth, cropSourceImg.naturalHeight);
+        }
+        requestAnimationFrame(renderCropOverlay);
+      };
+      cropSourceImg.src = page.rawDataUrl;
+      if (cropSourceImg.complete) {
+        requestAnimationFrame(renderCropOverlay);
+      }
+    };
+
+    window.addEventListener('resize', () => {
+      if (!cropModal.classList.contains('hidden')) {
+        renderCropOverlay();
+      }
+    });
+
     // Tap-to-Snap Corner & Smooth Drag inside Manual Crop Editor
     let activeCornerIdx = null;
 
