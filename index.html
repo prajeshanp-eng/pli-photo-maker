@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:49 PM IST
+      Version: 2026-12-17 03:51 PM IST
     </div>
   </section>
 
@@ -453,6 +453,257 @@
     const pagesGrid = document.getElementById('pagesGrid');
     const toastContainer = document.getElementById('toastContainer');
     const cvBadge = document.getElementById('cvBadge');
+
+    /**
+     * OpenCV.js Ready Callback + Polling Fallback
+     */
+    window.onOpenCvReady = function () {
+      if (state.cvReady) return;
+      state.cvReady = true;
+      if (cvBadge) {
+        cvBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        cvBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>AI Crop Ready</span>';
+      }
+    };
+
+    const cvReadyPoller = setInterval(() => {
+      if (typeof cv !== 'undefined' && cv.Mat) {
+        clearInterval(cvReadyPoller);
+        window.onOpenCvReady();
+      }
+    }, 300);
+
+    /**
+     * Non-Blocking Toast Notification Helper
+     */
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-600 text-white',
+        error: 'bg-red-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold text-center transition-all duration-200`;
+      el.textContent = message;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 2200);
+    }
+
+    /**
+     * View Switcher: 'home' | 'camera' | 'review'
+     */
+    function switchView(name) {
+      viewHome.classList.toggle('hidden', name !== 'home');
+      viewCamera.classList.toggle('hidden', name !== 'camera');
+      viewReview.classList.toggle('hidden', name !== 'review');
+
+      if (name !== 'camera') {
+        stopCameraStream();
+      }
+      if (name === 'home') {
+        const resumeBtn = document.getElementById('btnResumeSession');
+        const countSpan = document.getElementById('homePageCount');
+        if (resumeBtn && countSpan) {
+          countSpan.textContent = state.pages.length;
+          resumeBtn.classList.toggle('hidden', state.pages.length === 0);
+        }
+      }
+      if (name === 'review') {
+        renderReviewGrid();
+      }
+    }
+
+    /**
+     * Camera Stream Lifecycle
+     */
+    async function openCamera(rescanIdx = null) {
+      state.rescanIndex = rescanIdx;
+      switchView('camera');
+      updateCameraUI();
+
+      const errBox = document.getElementById('cameraErrorBox');
+      errBox.classList.add('hidden');
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        state.mediaStream = stream;
+        cameraVideo.srcObject = stream;
+      } catch (err) {
+        errBox.classList.remove('hidden');
+        document.getElementById('cameraErrorMsg').textContent =
+          'Camera access blocked or unavailable. Please allow permission in browser settings or upload from gallery.';
+      }
+    }
+
+    function stopCameraStream() {
+      if (state.mediaStream) {
+        state.mediaStream.getTracks().forEach(t => t.stop());
+        state.mediaStream = null;
+      }
+      state.torchOn = false;
+    }
+
+    async function toggleTorch() {
+      if (!state.mediaStream) return;
+      const track = state.mediaStream.getVideoTracks()[0];
+      if (!track) return;
+      try {
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (!caps.torch) {
+          showToast('Flash not supported on this device', 'warning');
+          return;
+        }
+        state.torchOn = !state.torchOn;
+        await track.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+      } catch (e) {
+        showToast('Could not toggle flash', 'warning');
+      }
+    }
+
+    function playShutterClick() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!state.audioCtx) state.audioCtx = new Ctx();
+        const osc = state.audioCtx.createOscillator();
+        const gain = state.audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(900, state.audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, state.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.05);
+        osc.connect(gain);
+        gain.connect(state.audioCtx.destination);
+        osc.start();
+        osc.stop(state.audioCtx.currentTime + 0.05);
+      } catch (_) {}
+    }
+
+    function updateCameraUI() {
+      const count = state.pages.length;
+      const statusText = document.getElementById('cameraStatusText');
+      const hintText = document.getElementById('cameraHintText');
+      const submitBtn = document.getElementById('btnSubmitScans');
+      const submitLabel = document.getElementById('submitBtnLabel');
+      const thumbWrap = document.getElementById('lastThumbWrapper');
+      const thumbImg = document.getElementById('lastThumbImg');
+      const thumbBadge = document.getElementById('lastThumbBadge');
+
+      if (state.rescanIndex !== null) {
+        statusText.textContent = `Rescanning Page ${state.rescanIndex + 1}`;
+        hintText.textContent = `Tap shutter to replace Page ${state.rescanIndex + 1}`;
+      } else {
+        statusText.textContent = `Pages Scanned: ${count}`;
+        hintText.textContent = 'Align document inside frame • Tap shutter rapidly';
+      }
+
+      if (count > 0) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-40', 'pointer-events-none');
+        submitLabel.textContent = `Submit (${count})`;
+        const last = state.pages[count - 1];
+        thumbImg.src = last.colorDataUrl;
+        thumbBadge.textContent = count;
+        thumbWrap.classList.remove('hidden');
+      } else {
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-40', 'pointer-events-none');
+        submitLabel.textContent = 'Submit';
+        thumbWrap.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Rapid Frame Capture — stays in live camera continuously (zero Retry/OK popup)
+     */
+    function captureFrame() {
+      if (!state.mediaStream || !cameraVideo.videoWidth) return;
+
+      shutterFlash.classList.remove('animate-flash');
+      void shutterFlash.offsetWidth;
+      shutterFlash.classList.add('animate-flash');
+      playShutterClick();
+      if (navigator.vibrate) navigator.vibrate(25);
+
+      captureCanvas.width = cameraVideo.videoWidth;
+      captureCanvas.height = cameraVideo.videoHeight;
+      const ctx = captureCanvas.getContext('2d');
+      ctx.drawImage(cameraVideo, 0, 0);
+      const rawDataUrl = captureCanvas.toDataURL('image/jpeg', 0.90);
+
+      const pageId = 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const pageObj = {
+        id: pageId,
+        rawDataUrl,
+        colorDataUrl: rawDataUrl,
+        bwDataUrl: rawDataUrl,
+        mode: 'color',
+        rotation: 0,
+        processing: true,
+        cropped: false
+      };
+
+      if (state.rescanIndex !== null && state.pages[state.rescanIndex]) {
+        const idx = state.rescanIndex;
+        state.pages[idx] = pageObj;
+        state.rescanIndex = null;
+        enqueueBackgroundProcessing(pageId);
+        showToast(`Page ${idx + 1} replaced!`, 'success');
+        switchView('review');
+      } else {
+        state.pages.push(pageObj);
+        enqueueBackgroundProcessing(pageId);
+        updateCameraUI();
+        showToast(`Page ${state.pages.length} captured! Ready for next page`, 'success');
+      }
+    }
+
+    /**
+     * Background Processing Queue
+     */
+    function enqueueBackgroundProcessing(pageId) {
+      state.processingQueue.push(pageId);
+      runProcessingQueue();
+    }
+
+    async function runProcessingQueue() {
+      if (state.isWorkerBusy || state.processingQueue.length === 0) return;
+      state.isWorkerBusy = true;
+
+      while (state.processingQueue.length > 0) {
+        const id = state.processingQueue.shift();
+        const page = state.pages.find(p => p.id === id);
+        if (!page) continue;
+
+        try {
+          const result = await autoCropAndEnhanceDocument(page.rawDataUrl);
+          page.colorDataUrl = result.colorDataUrl;
+          page.bwDataUrl = result.bwDataUrl;
+          page.cropped = result.cropped;
+        } catch (err) {
+          console.error('Processing error:', err);
+        } finally {
+          page.processing = false;
+          if (!viewReview.classList.contains('hidden')) {
+            renderReviewGrid();
+          } else {
+            updateCameraUI();
+          }
+        }
+      }
+
+      state.isWorkerBusy = false;
+    }
 
     /**
      * Ask Gemini 3 Flash Vision AI for the exact 4 normalized corners (0–1000) of the document
@@ -741,6 +992,19 @@
             // Convert to grayscale for Illumination Normalization (removes shadows & uneven lighting)
             dstGray = new cv.Mat();
             cv.cvtColor(workingMat, dstGray, cv.COLOR_RGBA2GRAY, 0);
+            const kSize = Math.max(21, (Math.round(Math.min(workingMat.cols, workingMat.rows) / 15) | 1));
+
+            // 1. High-Contrast Crisp B&W Document
+            bgBlur = new cv.Mat();
+            divided = new cv.Mat();
+            dstBW = new cv.Mat();
+            cv.GaussianBlur(dstGray, bgBlur, new cv.Size(kSize, kSize), 0);
+            cv.divide(dstGray, bgBlur, divided, 255, -1);
+            cv.adaptiveThreshold(divided, dstBW, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 21, 10);
+            const bwCanvas = document.createElement('canvas');
+            cv.imshow(bwCanvas, dstBW);
+            const bwDataUrl = bwCanvas.toDataURL('image/jpeg', 0.84);
+
             // 2. Magic Color Document Enhancement (removes gray shadows while keeping stamps & photos vivid)
             dstColor = new cv.Mat();
             const channels = new cv.MatVector();
