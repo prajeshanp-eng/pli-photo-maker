@@ -92,20 +92,20 @@
     <header class="flex items-center justify-between pt-2">
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/20">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2M3 17v2a2 2 0 002 2h2m14-4v2a2 2 0 01-2 2h-2M7 12h10" />
+      <!-- OpenCV Engine Status Pill + AI Settings Button -->
+      <div class="flex items-center gap-2">
+        <div id="cvBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+          <span>Loading AI Crop...</span>
+        </div>
+        <button id="btnOpenSettings" type="button"
+          class="w-9 h-9 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center shadow-sm hover:bg-slate-50 active:scale-95 transition"
+          title="AI Settings">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <circle cx="12" cy="12" r="3" />
           </svg>
-        </div>
-        <div>
-          <h1 class="font-extrabold text-lg tracking-tight text-slate-900 leading-none">QuickScan Pro</h1>
-          <p class="text-xs text-slate-500 font-medium mt-0.5">Auto-Crop &amp; Multi-Page PDF</p>
-        </div>
-      </div>
-
-      <!-- OpenCV Engine Status Pill -->
-      <div id="cvBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-        <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-        <span>Loading AI Crop...</span>
+        </button>
       </div>
     </header>
 
@@ -167,7 +167,7 @@
       </div>
     </footer>
     <div id="appVersionBadge" class="text-center text-[11px] font-medium text-slate-400 pb-1">
-      Version: 2026-12-17 03:42 PM IST
+      Version: 2026-12-17 03:49 PM IST
     </div>
   </section>
 
@@ -391,6 +391,38 @@
     </div>
   </div>
 
+  <!-- AI Settings Modal (Gemini API Key stored only in browser localStorage) -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-extrabold text-base text-slate-900">AI Auto-Crop Settings</h3>
+        <button id="btnCloseSettings" type="button" class="p-1.5 rounded-full text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 leading-relaxed mb-4">
+        Paste your free <strong>Gemini API Key</strong> from Google AI Studio for exact AI document corner detection. Stored privately in your phone browser only.
+      </p>
+      <label for="geminiApiKeyInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+        Gemini API Key
+      </label>
+      <input id="geminiApiKeyInput" type="password" placeholder="AIza..."
+        class="w-full text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4" />
+      <div class="flex gap-2">
+        <button id="btnClearApiKey" type="button"
+          class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs hover:bg-slate-200 transition">
+          Clear
+        </button>
+        <button id="btnSaveApiKey" type="button"
+          class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 shadow-md transition">
+          Save Key
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================================================================== -->
   <!-- APPLICATION LOGIC + BACKGROUND OPENCV DOCUMENT PIPELINE               -->
   <!-- ===================================================================== -->
@@ -407,7 +439,8 @@
       processingQueue: [],
       isWorkerBusy: false,
       zoomedPageIndex: null,
-      audioCtx: null
+      audioCtx: null,
+      geminiApiKey: localStorage.getItem('quickscan_gemini_api_key') || ''
     };
 
     // DOM Element References
@@ -422,367 +455,71 @@
     const cvBadge = document.getElementById('cvBadge');
 
     /**
-     * Callback fired when OpenCV.js finishes loading asynchronously
+     * Ask Gemini 3 Flash Vision AI for the exact 4 normalized corners (0–1000) of the document
      */
-    window.onOpenCvReady = function () {
-      const markReady = () => {
-        if (state.cvReady) return;
-        state.cvReady = true;
-        if (cvBadge) {
-          cvBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-          cvBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>AI Crop Ready</span>';
+    async function detectDocumentCornersWithAI(dataUrl) {
+      if (!state.geminiApiKey) return null;
+      const base64Data = dataUrl.split(',')[1];
+      if (!base64Data) return null;
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`;
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            {
+              text: 'Locate the 4 exact outer corners of the main paper document in this image. Exclude any desk, table, keyboard, cloth, ruler, or background. Return normalized coordinates from 0 to 1000 for top-left (tl), top-right (tr), bottom-right (br), and bottom-left (bl).'
+            },
+            {
+              inlineData: {
+                mimeType: 'image/jpeg',
+                data: base64Data
+              }
+            }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              tl: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] },
+              tr: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] },
+              br: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] },
+              bl: { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } }, required: ['x', 'y'] }
+            },
+            required: ['tl', 'tr', 'br', 'bl']
+          }
         }
       };
-
-      if (typeof cv !== 'undefined') {
-        if (typeof cv.Mat === 'function') {
-          markReady();
-        } else {
-          cv.onRuntimeInitialized = markReady;
-        }
-      }
-    };
-
-    // Safety poller in case OpenCV.js finishes initializing after onload fires
-    const cvReadyPoller = setInterval(() => {
-      if (state.cvReady) {
-        clearInterval(cvReadyPoller);
-      } else if (typeof cv !== 'undefined' && typeof cv.Mat === 'function') {
-        window.onOpenCvReady();
-        clearInterval(cvReadyPoller);
-      }
-    }, 500);
-
-    /**
-     * Non-blocking Toast Helper (Replacement for alert)
-     */
-    function showToast(message, type = 'info') {
-      const colors = {
-        info: 'bg-slate-900 text-white',
-        success: 'bg-emerald-600 text-white',
-        warning: 'bg-amber-500 text-white',
-        error: 'bg-red-600 text-white'
-      };
-      const el = document.createElement('div');
-      el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg text-center transition-all duration-200`;
-      el.textContent = message;
-      toastContainer.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 200);
-      }, 2200);
-    }
-
-    /**
-     * View Switcher (home | camera | review)
-     */
-    function switchView(viewName) {
-      viewHome.classList.toggle('hidden', viewName !== 'home');
-      viewCamera.classList.toggle('hidden', viewName !== 'camera');
-      viewReview.classList.toggle('hidden', viewName !== 'review');
-
-      if (viewName !== 'camera') {
-        stopCameraStream();
-      }
-      if (viewName === 'home') {
-        updateHomeResumeButton();
-      } else if (viewName === 'review') {
-        renderReviewGrid();
-      }
-    }
-
-    /**
-     * Show/Hide "Resume Session" Button on Home Screen
-     */
-    function updateHomeResumeButton() {
-      const btn = document.getElementById('btnResumeSession');
-      const countEl = document.getElementById('homePageCount');
-      if (!btn || !countEl) return;
-      if (state.pages.length > 0) {
-        btn.classList.remove('hidden');
-        countEl.textContent = state.pages.length;
-      } else {
-        btn.classList.add('hidden');
-      }
-    }
-
-    /**
-     * Open Full-Screen Live Camera (rescanIndex = null for batch mode, integer for replacing a page)
-     */
-    async function openCamera(rescanIndex = null) {
-      state.rescanIndex = rescanIndex;
-      const errBox = document.getElementById('cameraErrorBox');
-      if (errBox) errBox.classList.add('hidden');
-
-      switchView('camera');
-      updateCameraUI();
 
       try {
-        stopCameraStream();
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          },
-          audio: false
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
         });
-        state.mediaStream = stream;
-        cameraVideo.srcObject = stream;
-        await cameraVideo.play();
+        if (!res.ok) return null;
+        const result = await res.json();
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) return null;
+        const parsed = JSON.parse(text);
+        if (parsed.tl && parsed.tr && parsed.br && parsed.bl) {
+          return parsed;
+        }
       } catch (err) {
-        console.warn('Camera access failed:', err);
-        if (errBox) errBox.classList.remove('hidden');
-        const msg = document.getElementById('cameraErrorMsg');
-        if (msg) {
-          msg.textContent = 'Could not open rear camera. Please allow camera permission or upload photos from your gallery.';
-        }
+        console.warn('Gemini AI corner detection fallback to OpenCV:', err);
       }
+      return null;
     }
 
     /**
-     * Stop Active Camera Stream & Release Hardware
+     * Core Computer Vision Pipeline (AI Vision 4-Point Detection + OpenCV Fallback + Perspective Correction + Dewarp/Illumination Cleanup)
      */
-    function stopCameraStream() {
-      if (state.mediaStream) {
-        state.mediaStream.getTracks().forEach(track => track.stop());
-        state.mediaStream = null;
-      }
-      if (cameraVideo) {
-        cameraVideo.srcObject = null;
-      }
-      state.torchOn = false;
-    }
+    async function autoCropAndEnhanceDocument(dataUrl) {
+      // Run Gemini Vision AI corner detection first if API key is configured
+      const aiCorners = state.geminiApiKey ? await detectDocumentCornersWithAI(dataUrl) : null;
 
-    /**
-     * Toggle Device Flashlight / Torch (if supported by camera track)
-     */
-    async function toggleTorch() {
-      if (!state.mediaStream) {
-        showToast('Open the camera first to toggle flash', 'info');
-        return;
-      }
-      const track = state.mediaStream.getVideoTracks()[0];
-      if (!track || typeof track.getCapabilities !== 'function') {
-        showToast('Flashlight not supported on this device', 'warning');
-        return;
-      }
-      const capabilities = track.getCapabilities();
-      if (!capabilities.torch) {
-        showToast('Flashlight not available on this camera', 'warning');
-        return;
-      }
-      try {
-        state.torchOn = !state.torchOn;
-        await track.applyConstraints({ advanced: [{ torch: state.torchOn }] });
-        const icon = document.getElementById('torchIcon');
-        if (icon) {
-          icon.classList.toggle('text-amber-400', state.torchOn);
-        }
-        showToast(state.torchOn ? 'Flash ON' : 'Flash OFF', 'info');
-      } catch (err) {
-        console.warn('Torch toggle error:', err);
-        showToast('Could not toggle flashlight', 'warning');
-      }
-    }
-
-    /**
-     * Update Camera Header, Submit Counter & Thumbnail Badges
-     */
-    function updateCameraUI() {
-      const statusText = document.getElementById('cameraStatusText');
-      const statusDot = document.getElementById('cameraStatusDot');
-      const hintText = document.getElementById('cameraHintText');
-      const submitBtn = document.getElementById('btnSubmitScans');
-      const submitBtnLabel = document.getElementById('submitBtnLabel');
-      const thumbWrap = document.getElementById('lastThumbWrapper');
-      const thumbImg = document.getElementById('lastThumbImg');
-      const thumbSpinner = document.getElementById('lastThumbSpinner');
-      const thumbBadge = document.getElementById('lastThumbBadge');
-
-      if (state.rescanIndex !== null) {
-        statusText.textContent = `Rescanning Page ${state.rescanIndex + 1}`;
-        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping';
-        hintText.textContent = `Capture clear replacement for Page ${state.rescanIndex + 1}`;
-      } else {
-        statusText.textContent = `Pages Scanned: ${state.pages.length}`;
-        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-        hintText.textContent = 'Align document inside frame • Tap shutter rapidly';
-      }
-
-      if (submitBtnLabel) {
-        submitBtnLabel.textContent = state.pages.length > 0 ? `Submit (${state.pages.length})` : 'Submit';
-      }
-
-      if (state.pages.length > 0) {
-        submitBtn.disabled = false;
-        submitBtn.classList.remove('opacity-40', 'pointer-events-none');
-
-        const latestPage = state.rescanIndex !== null
-          ? state.pages[state.rescanIndex]
-          : state.pages[state.pages.length - 1];
-
-        if (latestPage) {
-          thumbWrap.classList.remove('hidden');
-          thumbImg.src = latestPage.mode === 'bw' ? latestPage.bwDataUrl : latestPage.colorDataUrl;
-          thumbBadge.textContent = state.rescanIndex !== null ? (state.rescanIndex + 1) : state.pages.length;
-          if (latestPage.processing) {
-            thumbSpinner.classList.remove('hidden');
-          } else {
-            thumbSpinner.classList.add('hidden');
-          }
-        }
-      } else {
-        submitBtn.disabled = true;
-        submitBtn.classList.add('opacity-40', 'pointer-events-none');
-        thumbWrap.classList.add('hidden');
-      }
-    }
-
-    /**
-     * Trigger Visual Shutter Flash, Haptic Vibration & Subtle Audio Click
-     */
-    function triggerShutterFeedback() {
-      shutterFlash.classList.remove('animate-flash');
-      void shutterFlash.offsetWidth; // trigger reflow
-      shutterFlash.classList.add('animate-flash');
-
-      // Subtle tactile vibration on mobile
-      if (navigator.vibrate) {
-        navigator.vibrate(25);
-      }
-
-      // Subtle camera click sound using Web Audio API (no external URLs)
-      try {
-        if (!state.audioCtx) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (AudioContextClass) {
-            state.audioCtx = new AudioContextClass();
-          }
-        }
-        if (state.audioCtx) {
-          if (state.audioCtx.state === 'suspended') {
-            state.audioCtx.resume();
-          }
-          const osc = state.audioCtx.createOscillator();
-          const gain = state.audioCtx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(900, state.audioCtx.currentTime);
-          osc.frequency.exponentialRampToValueAtTime(220, state.audioCtx.currentTime + 0.045);
-          gain.gain.setValueAtTime(0.18, state.audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.05);
-          osc.connect(gain);
-          gain.connect(state.audioCtx.destination);
-          osc.start();
-          osc.stop(state.audioCtx.currentTime + 0.05);
-        }
-      } catch (e) {
-        // Ignore audio errors on restricted devices
-      }
-    }
-
-    /**
-     * Capture Current Video Frame Instantly (Non-blocking)
-     */
-    function captureFrame() {
-      if (!cameraVideo.videoWidth || !cameraVideo.videoHeight) return;
-
-      triggerShutterFeedback();
-
-      // Downscale slightly if > 2000px for ultra-fast background processing & compact PDF
-      const maxDim = 1800;
-      let w = cameraVideo.videoWidth;
-      let h = cameraVideo.videoHeight;
-      if (w > maxDim || h > maxDim) {
-        const scale = maxDim / Math.max(w, h);
-        w = Math.round(w * scale);
-        h = Math.round(h * scale);
-      }
-
-      captureCanvas.width = w;
-      captureCanvas.height = h;
-      const ctx = captureCanvas.getContext('2d');
-      ctx.drawImage(cameraVideo, 0, 0, w, h);
-
-      const rawDataUrl = captureCanvas.toDataURL('image/jpeg', 0.88);
-      const pageId = 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-
-      const newPageObj = {
-        id: pageId,
-        rawDataUrl: rawDataUrl,
-        colorDataUrl: rawDataUrl,
-        bwDataUrl: rawDataUrl,
-        mode: 'color', // default to Magic Color enhanced; user can toggle B&W anytime
-        rotation: 0,
-        processing: true,
-        cropped: false
-      };
-
-      // Check if we are replacing a specific page in-place (e.g., Rescan Page 4)
-      if (state.rescanIndex !== null && state.pages[state.rescanIndex]) {
-        const targetIdx = state.rescanIndex;
-        state.pages[targetIdx] = newPageObj;
-        enqueueBackgroundProcessing(pageId);
-        showToast(`Page ${targetIdx + 1} replaced! Auto-straightening...`, 'success');
-        state.rescanIndex = null;
-        // Return directly to review screen after in-place rescan
-        switchView('review');
-      } else {
-        // Rapid batch capture mode: append and stay in camera!
-        state.pages.push(newPageObj);
-        updateCameraUI();
-        enqueueBackgroundProcessing(pageId);
-        showToast(`Page ${state.pages.length} captured! Ready for next page`, 'success');
-      }
-    }
-
-    /**
-     * Background Async Processing Queue (Auto-Crop + Perspective De-Skew + Enhancement)
-     */
-    function enqueueBackgroundProcessing(pageId) {
-      state.processingQueue.push(pageId);
-      processNextInQueue();
-    }
-
-    async function processNextInQueue() {
-      if (state.isWorkerBusy || state.processingQueue.length === 0) return;
-      state.isWorkerBusy = true;
-
-      const pageId = state.processingQueue.shift();
-      const page = state.pages.find(p => p.id === pageId);
-
-      if (page) {
-        // Yield briefly to UI thread so shutter taps never lag
-        await new Promise(r => setTimeout(r, 40));
-        try {
-          const result = await autoCropAndEnhanceDocument(page.rawDataUrl);
-          page.colorDataUrl = result.colorDataUrl;
-          page.bwDataUrl = result.bwDataUrl;
-          page.cropped = result.cropped;
-        } catch (err) {
-          console.warn('Fallback enhancement used for page:', err);
-          const fallback = await fallbackCanvasEnhance(page.rawDataUrl);
-          page.colorDataUrl = fallback.colorDataUrl;
-          page.bwDataUrl = fallback.bwDataUrl;
-        } finally {
-          page.processing = false;
-          updateCameraUI();
-          if (!viewReview.classList.contains('hidden')) {
-            renderReviewGrid();
-          }
-        }
-      }
-
-      state.isWorkerBusy = false;
-      if (state.processingQueue.length > 0) {
-        processNextInQueue();
-      }
-    }
-
-    /**
-     * Core Computer Vision Pipeline (OpenCV.js Robust Multi-Stage 4-Point Detection + Perspective Correction + Dewarp/Illumination Cleanup)
-     */
-    function autoCropAndEnhanceDocument(dataUrl) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
@@ -883,19 +620,19 @@
             const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11));
             const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
 
-            // PASS 1 (BEST FOR COLORED BACKGROUNDS): White/Bright Paper Segmentation via HSV
-            // Paper has LOW saturation (S <= 85) and HIGH brightness (V >= 135)
+            // PASS 1 (BEST FOR COLORED/DARK BACKGROUNDS): White/Gray Paper Segmentation via HSV
+            // Handles shadowed white paper (low saturation S <= 75, moderate-to-high brightness V >= 100)
             const rgbMat = new cv.Mat();
             const hsvMat = new cv.Mat();
             const paperMask = new cv.Mat();
             cv.cvtColor(resized, rgbMat, cv.COLOR_RGBA2RGB, 0);
             cv.cvtColor(rgbMat, hsvMat, cv.COLOR_RGB2HSV, 0);
-            const lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 130, 0]);
-            const highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 90, 255, 255]);
+            const lowWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [0, 0, 100, 0]);
+            const highWhite = new cv.Mat(hsvMat.rows, hsvMat.cols, hsvMat.type(), [180, 75, 255, 255]);
             cv.inRange(hsvMat, lowWhite, highWhite, paperMask);
             cv.morphologyEx(paperMask, paperMask, cv.MORPH_CLOSE, closeK);
             cv.morphologyEx(paperMask, paperMask, cv.MORPH_OPEN, openK);
-            bestApprox = findBestQuad(paperMask, 0.16, true);
+            bestApprox = findBestQuad(paperMask, 0.14, true);
             lowWhite.delete();
             highWhite.delete();
             paperMask.delete();
@@ -927,8 +664,17 @@
             openK.delete();
 
             let croppedSuccess = false;
+            let ordered = null;
 
-            if (bestApprox) {
+            if (aiCorners) {
+              // Convert normalized 0-1000 AI coordinates to full-resolution pixel coordinates
+              ordered = [
+                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.tl.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.tl.y / 1000) * src.rows)) },
+                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.tr.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.tr.y / 1000) * src.rows)) },
+                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.br.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.br.y / 1000) * src.rows)) },
+                { x: Math.max(0, Math.min(src.cols - 1, (aiCorners.bl.x / 1000) * src.cols)), y: Math.max(0, Math.min(src.rows - 1, (aiCorners.bl.y / 1000) * src.rows)) }
+              ];
+            } else if (bestApprox) {
               // Extract 4 corners and scale back to original high-res coordinates
               const pts = [];
               for (let i = 0; i < 4; i++) {
@@ -939,13 +685,16 @@
               }
 
               // Order points: [top-left, top-right, bottom-right, bottom-left]
-              const ordered = orderCornerPoints(pts);
+              ordered = orderCornerPoints(pts);
+            }
+
+            if (ordered) {
               let [tl, tr, br, bl] = ordered;
 
-              // Subtle 1.5% inset toward center to shave off any thin background border
+              // Subtle 1% inset toward center to shave off any thin background border
               const cx = (tl.x + tr.x + br.x + bl.x) / 4;
               const cy = (tl.y + tr.y + br.y + bl.y) / 4;
-              const inset = 0.015;
+              const inset = 0.01;
               const pullIn = (p) => ({
                 x: p.x + (cx - p.x) * inset,
                 y: p.y + (cy - p.y) * inset
@@ -992,24 +741,24 @@
             // Convert to grayscale for Illumination Normalization (removes shadows & uneven lighting)
             dstGray = new cv.Mat();
             cv.cvtColor(workingMat, dstGray, cv.COLOR_RGBA2GRAY, 0);
-
-            // Background estimation via large Gaussian blur
-            bgBlur = new cv.Mat();
-            const kSize = Math.max(31, (Math.min(workingMat.cols, workingMat.rows) / 18) | 1);
-            cv.GaussianBlur(dstGray, bgBlur, new cv.Size(kSize, kSize), 0);
-
-            // 1. Crisp Shadow-Free B&W Document Scan (CamScanner / Adobe Scan look)
-            divided = new cv.Mat();
-            cv.divide(dstGray, bgBlur, divided, 255, -1);
-            dstBW = new cv.Mat();
-            cv.adaptiveThreshold(divided, dstBW, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 25, 11);
-            const bwCanvas = document.createElement('canvas');
-            cv.imshow(bwCanvas, dstBW);
-            const bwDataUrl = bwCanvas.toDataURL('image/jpeg', 0.84);
-
-            // 2. Magic Color Document Enhancement (clean bright whites + rich dark text)
+            // 2. Magic Color Document Enhancement (removes gray shadows while keeping stamps & photos vivid)
             dstColor = new cv.Mat();
-            workingMat.convertTo(dstColor, -1, 1.24, 14);
+            const channels = new cv.MatVector();
+            const bgColorBlur = new cv.Mat();
+            cv.split(workingMat, channels);
+            cv.GaussianBlur(dstGray, bgColorBlur, new cv.Size(kSize, kSize), 0);
+            for (let c = 0; c < 3; c++) {
+              const ch = channels.get(c);
+              const chNorm = new cv.Mat();
+              cv.divide(ch, bgColorBlur, chNorm, 245, -1);
+              cv.convertScaleAbs(chNorm, chNorm, 1.08, 6);
+              channels.set(c, chNorm);
+              ch.delete();
+              chNorm.delete();
+            }
+            cv.merge(channels, dstColor);
+            channels.delete();
+            bgColorBlur.delete();
             const colorCanvas = document.createElement('canvas');
             cv.imshow(colorCanvas, dstColor);
             const colorDataUrl = colorCanvas.toDataURL('image/jpeg', 0.86);
@@ -1529,6 +1278,35 @@
 
     document.getElementById('btnShareWhatsApp').addEventListener('click', handleWhatsAppShare);
     document.getElementById('btnDownloadPdf').addEventListener('click', handleDownloadPdf);
+
+    // AI Settings Modal Events
+    const settingsModal = document.getElementById('settingsModal');
+    const apiKeyInput = document.getElementById('geminiApiKeyInput');
+    document.getElementById('btnOpenSettings').addEventListener('click', () => {
+      apiKeyInput.value = state.geminiApiKey;
+      settingsModal.classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+    });
+    document.getElementById('btnSaveApiKey').addEventListener('click', () => {
+      const key = apiKeyInput.value.trim();
+      state.geminiApiKey = key;
+      if (key) {
+        localStorage.setItem('quickscan_gemini_api_key', key);
+        showToast('Gemini AI Auto-Crop enabled!', 'success');
+      } else {
+        localStorage.removeItem('quickscan_gemini_api_key');
+        showToast('Switched to offline OpenCV mode', 'info');
+      }
+      settingsModal.classList.add('hidden');
+    });
+    document.getElementById('btnClearApiKey').addEventListener('click', () => {
+      apiKeyInput.value = '';
+      state.geminiApiKey = '';
+      localStorage.removeItem('quickscan_gemini_api_key');
+      showToast('API Key cleared', 'info');
+    });
   </script>
 
   <!-- Load OpenCV.js asynchronously so the UI launches immediately -->
